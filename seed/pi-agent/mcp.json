@@ -13,7 +13,7 @@
       "description": "Automate web pages in the container's shared Chromium browser.",
       "args": [
         "-c",
-        "exec npx -y @playwright/mcp@latest --extension --executable-path /usr/local/libexec/pi-web-container/chromium-wrapper --user-data-dir \"$CHROMIUM_USER_DATA_DIR\""
+        "exec npx -y @playwright/mcp@latest --extension --background --executable-path /usr/local/libexec/pi-web-container/chromium-wrapper --user-data-dir \"$CHROMIUM_USER_DATA_DIR\""
       ],
       "env": {
         "CHROMIUM_USER_DATA_DIR": "${HOME}/.config/chromium",
