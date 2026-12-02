@@ -33,10 +33,10 @@ index 85661ad..137137d 100644
    const deleteResponse = await DELETE(jsonRequest("DELETE", { cwd, scope: "project", name: "api-test-agent" }));
    assert.equal(deleteResponse.status, 200);
 diff --git a/app/api/subagents/profiles/route.ts b/app/api/subagents/profiles/route.ts
-index 832ac8a..828e057 100644
+index 5b10695..31742a9 100644
 --- a/app/api/subagents/profiles/route.ts
 +++ b/app/api/subagents/profiles/route.ts
-@@ -94,6 +94,7 @@ export async function PATCH(req: Request) {
+@@ -95,6 +95,7 @@ export async function PATCH(req: Request) {
        thinking: source.thinking,
        maxTurns: source.maxTurns,
        inheritContext: source.inheritContext,
@@ -59,10 +59,10 @@ index 88ea558..5b44b6b 100644
 +  assert.match(declaration, /loadContextFiles: profile\.loadContextFiles/);
 +});
 diff --git a/components/AgentsConfig.tsx b/components/AgentsConfig.tsx
-index 861a1c6..cdf3dca 100644
+index 30578fe..78e675d 100644
 --- a/components/AgentsConfig.tsx
 +++ b/components/AgentsConfig.tsx
-@@ -57,6 +57,7 @@ const EMPTY_PROFILE: EditableProfile = {
+@@ -59,6 +59,7 @@ const EMPTY_PROFILE: EditableProfile = {
    mcp: "off",
    promptMode: "append",
    inheritContext: false,
@@ -70,7 +70,7 @@ index 861a1c6..cdf3dca 100644
    runInBackground: false,
    enabled: true,
  };
-@@ -98,6 +99,7 @@ function editableProfile(profile: SubagentProfile): EditableProfile {
+@@ -100,6 +101,7 @@ function editableProfile(profile: SubagentProfile): EditableProfile {
      ...(profile.thinking ? { thinking: profile.thinking } : {}),
      ...(profile.maxTurns ? { maxTurns: profile.maxTurns } : {}),
      inheritContext: profile.inheritContext,
@@ -78,7 +78,7 @@ index 861a1c6..cdf3dca 100644
      runInBackground: profile.runInBackground,
      enabled: profile.enabled,
    };
-@@ -711,6 +713,7 @@ export function AgentsConfig({
+@@ -704,6 +706,7 @@ export function AgentsConfig({
  
                    <div style={{ display: "flex", flexWrap: "wrap", gap: "10px 20px" }}>
                      <Toggle label={t("agents.inheritContext")} disabled={disabled} checked={draft.inheritContext} onChange={(checked) => update("inheritContext", checked)} />
@@ -87,10 +87,10 @@ index 861a1c6..cdf3dca 100644
                    </div>
                  </ConfigDetailStack>
 diff --git a/lib/i18n/messages/en.ts b/lib/i18n/messages/en.ts
-index d5d4f71..2b897dd 100644
+index 8b4abf2..4aa01c7 100644
 --- a/lib/i18n/messages/en.ts
 +++ b/lib/i18n/messages/en.ts
-@@ -154,6 +154,7 @@ export const enLocale: LocalePlugin = {
+@@ -156,6 +156,7 @@ export const enLocale: LocalePlugin = {
      "agents.disable": "Disable sub-agent",
      "agents.builtinPath": "Built-in profile",
      "agents.inheritContext": "Inherit parent context",
@@ -98,11 +98,23 @@ index d5d4f71..2b897dd 100644
      "agents.background": "Run in background by default",
      "agents.duplicate": "Duplicate",
      "agents.copyName": "{name} copy",
+diff --git a/lib/i18n/messages/ko.ts b/lib/i18n/messages/ko.ts
+index c984789..900a8c8 100644
+--- a/lib/i18n/messages/ko.ts
++++ b/lib/i18n/messages/ko.ts
+@@ -156,6 +156,7 @@ export const koLocale: LocalePlugin = {
+     "agents.disable": "서브 에이전트 끄기",
+     "agents.builtinPath": "내장 프로필",
+     "agents.inheritContext": "상위 세션 컨텍스트 이어받기",
++    "agents.loadContextFiles": "컨텍스트 파일 불러오기 (AGENTS.md)",
+     "agents.background": "기본적으로 백그라운드에서 실행",
+     "agents.duplicate": "복제",
+     "agents.copyName": "{name} 사본",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
-index e9dfee6..d06e115 100644
+index d05128f..051624a 100644
 --- a/lib/i18n/messages/zh-CN.ts
 +++ b/lib/i18n/messages/zh-CN.ts
-@@ -154,6 +154,7 @@ export const zhCNLocale: LocalePlugin = {
+@@ -156,6 +156,7 @@ export const zhCNLocale: LocalePlugin = {
      "agents.disable": "停用子代理",
      "agents.builtinPath": "内置配置",
      "agents.inheritContext": "继承父会话上下文",
@@ -111,10 +123,10 @@ index e9dfee6..d06e115 100644
      "agents.duplicate": "创建副本",
      "agents.copyName": "{name} 副本",
 diff --git a/lib/i18n/messages/zh-TW.ts b/lib/i18n/messages/zh-TW.ts
-index 49d43c5..d2976da 100644
+index 037bd64..8412dc9 100644
 --- a/lib/i18n/messages/zh-TW.ts
 +++ b/lib/i18n/messages/zh-TW.ts
-@@ -154,6 +154,7 @@ export const zhTWLocale: LocalePlugin = {
+@@ -156,6 +156,7 @@ export const zhTWLocale: LocalePlugin = {
      "agents.disable": "停用子代理",
      "agents.builtinPath": "內建設定檔",
      "agents.inheritContext": "繼承父工作階段上下文",
@@ -123,11 +135,11 @@ index 49d43c5..d2976da 100644
      "agents.duplicate": "建立副本",
      "agents.copyName": "{name} 副本",
 diff --git a/lib/rpc-manager.ts b/lib/rpc-manager.ts
-index 12a1ce5..b161053 100644
+index 1ea2120..49b734a 100644
 --- a/lib/rpc-manager.ts
 +++ b/lib/rpc-manager.ts
-@@ -3218,7 +3218,7 @@ export async function startRpcSession(
-             ...(subagentExtensionFactories.length > 0 ? { extensionFactories: subagentExtensionFactories } : {}),
+@@ -3888,7 +3888,7 @@ export async function startRpcSession(
+             extensionFactories: subagentExtensionFactories,
              noPromptTemplates: true,
              noThemes: true,
 -            noContextFiles: true,
@@ -136,7 +148,7 @@ index 12a1ce5..b161053 100644
                ? {
                    systemPrompt: " ",
 diff --git a/lib/subagent-extension.test.mjs b/lib/subagent-extension.test.mjs
-index 88a52f9..ef0cb95 100644
+index 22a3a44..9401c4d 100644
 --- a/lib/subagent-extension.test.mjs
 +++ b/lib/subagent-extension.test.mjs
 @@ -41,6 +41,7 @@ test("integrated extension exposes the legacy-compatible tool names", async () =
@@ -155,7 +167,7 @@ index 88a52f9..ef0cb95 100644
        description: "Find parser",
        run_in_background: true,
      },
-@@ -476,6 +478,24 @@ test("Agent resume routes the prompt to the existing-session runtime", async ()
+@@ -523,6 +525,24 @@ test("Agent resume routes the prompt to the existing-session runtime", async ()
    assert.equal(result.content[0].text, "Subagent existing completed.\n\ncontinued");
  });
  
@@ -181,10 +193,10 @@ index 88a52f9..ef0cb95 100644
    let finish;
    const notifications = [];
 diff --git a/lib/subagent-extension.ts b/lib/subagent-extension.ts
-index 20fa8f9..1c8ed81 100644
+index 78c3e61..8d37c99 100644
 --- a/lib/subagent-extension.ts
 +++ b/lib/subagent-extension.ts
-@@ -140,6 +140,7 @@ export interface StartSubagentRequest {
+@@ -141,6 +141,7 @@ export interface StartSubagentRequest {
    description: string;
    runInBackground?: boolean;
    model?: string;
@@ -192,7 +204,7 @@ index 20fa8f9..1c8ed81 100644
    isolation?: "worktree";
    signal?: AbortSignal;
    onUpdate?: (run: SubagentRunInfo) => void;
-@@ -293,6 +294,7 @@ export function createSubagentExtension(
+@@ -331,6 +332,7 @@ export function createSubagentExtension(
            run_in_background: Type.Optional(Type.Boolean({ description: "Return immediately and notify this session when complete." })),
            wait_timeout: waitTimeoutParameter(),
            model: Type.Optional(Type.String({ description: 'Optional provider/modelId override. Append ":<level>" (off, minimal, low, medium, high, xhigh, max) to also set the thinking level for this run, e.g. "provider/model:high".' })),
@@ -200,7 +212,7 @@ index 20fa8f9..1c8ed81 100644
            isolation: Type.Optional(Type.String({ description: 'Set to "worktree" to run the subagent in an isolated git worktree.' })),
          }),
          async execute(toolCallId, params, signal, onUpdate, ctx) {
-@@ -328,6 +330,7 @@ export function createSubagentExtension(
+@@ -366,6 +368,7 @@ export function createSubagentExtension(
                const creationOptions = [
                  params.model?.trim() && "model",
                  params.input_files?.length && "input_files",
@@ -208,7 +220,7 @@ index 20fa8f9..1c8ed81 100644
                  params.isolation?.trim() && "isolation",
                ].filter(Boolean);
                if (creationOptions.length > 0) {
-@@ -354,6 +357,7 @@ export function createSubagentExtension(
+@@ -392,6 +395,7 @@ export function createSubagentExtension(
                description: params.description,
                ...(params.run_in_background !== undefined ? { runInBackground: params.run_in_background } : {}),
                ...(params.model ? { model: params.model } : {}),
@@ -217,7 +229,7 @@ index 20fa8f9..1c8ed81 100644
                signal: childAbort.signal,
                onUpdate: update,
 diff --git a/lib/subagent-runtime.test.mjs b/lib/subagent-runtime.test.mjs
-index a046ef6..f89d662 100644
+index e07b1a2..55b09e6 100644
 --- a/lib/subagent-runtime.test.mjs
 +++ b/lib/subagent-runtime.test.mjs
 @@ -1,5 +1,5 @@
@@ -227,10 +239,11 @@ index a046ef6..f89d662 100644
  import { tmpdir } from "node:os";
  import { join } from "node:path";
  import test from "node:test";
-@@ -9,6 +9,20 @@ const jiti = createJiti(import.meta.url);
+@@ -8,6 +8,21 @@ import { createJiti } from "jiti";
+ const jiti = createJiti(import.meta.url);
  const { createSubagentController, getSessionIdsWithUnsettledSubagentRuns, hasUnsettledSubagentRun, subagentDebugSnapshot } = await jiti.import("./subagent-runtime.ts");
  const { SUBAGENT_NOTIFICATION_PREFIX, subagentFinalText } = await jiti.import("./subagent-extension.ts");
- 
++
 +test("context file loading defaults off and a per-call value overrides the profile", async () => {
 +  const source = await readFile(new URL("./subagent-runtime.ts", import.meta.url), "utf8");
 +  const expression = source.match(/const loadContextFiles = ([^;]+);/)[1];
@@ -245,14 +258,14 @@ index a046ef6..f89d662 100644
 +  }
 +});
 +
- function completedRun() {
-   return {
-     sessionId: "child-session",
+ /** The assistant message entry a fake run appends, which its result reads. */
+ const assistantReply = (text) => ({ type: "message", message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" } });
+ 
 diff --git a/lib/subagent-runtime.ts b/lib/subagent-runtime.ts
-index beb5c4a..e4bd0ce 100644
+index 6659df0..8ecccf5 100644
 --- a/lib/subagent-runtime.ts
 +++ b/lib/subagent-runtime.ts
-@@ -510,6 +510,7 @@ export function createSubagentController(
+@@ -681,6 +681,7 @@ export function createSubagentController(
          ...(skillsBinding.loaderOptions.extensionFactories ?? []),
        ];
        if (!chatOnly) initTheme();
@@ -260,7 +273,7 @@ index beb5c4a..e4bd0ce 100644
        const services = await createAgentSessionServices({
          cwd: childCwd,
          agentDir,
-@@ -521,7 +522,7 @@ export function createSubagentController(
+@@ -692,7 +693,7 @@ export function createSubagentController(
            ...(extensionFactories.length > 0 ? { extensionFactories } : {}),
            noPromptTemplates: true,
            noThemes: true,
@@ -269,7 +282,7 @@ index beb5c4a..e4bd0ce 100644
            ...(chatOnly || promptPlan.exactSystemPrompt !== undefined
              ? {
                  systemPrompt: " ",
-@@ -578,6 +579,7 @@ export function createSubagentController(
+@@ -746,6 +747,7 @@ export function createSubagentController(
            tools: [...activeTools],
            ...(codemodeEnabled ? { codemode: true as const } : {}),
            ...(mcpEnabled ? { mcp: true as const } : {}),
@@ -278,7 +291,7 @@ index beb5c4a..e4bd0ce 100644
            ...(profile.skills !== undefined ? { skills: [...profile.skills] } : {}),
            loadExtensions: profile.loadExtensions,
 diff --git a/lib/subagents.test.mjs b/lib/subagents.test.mjs
-index cffa088..ed62b12 100644
+index febc821..4efcf46 100644
 --- a/lib/subagents.test.mjs
 +++ b/lib/subagents.test.mjs
 @@ -52,6 +52,7 @@ function profile(overrides = {}) {
@@ -297,7 +310,7 @@ index cffa088..ed62b12 100644
    }
    for (const name of ["explore", "plan"]) {
      const builtin = profiles.find((item) => item.name === name);
-@@ -102,6 +104,7 @@ test("project profiles override built-ins and round-trip their runtime settings"
+@@ -122,6 +124,7 @@ test("project profiles override built-ins and round-trip their runtime settings"
        thinking: "high",
        maxTurns: 8,
        inheritContext: true,
@@ -305,7 +318,7 @@ index cffa088..ed62b12 100644
        runInBackground: true,
        enabled: true,
      });
-@@ -115,10 +118,12 @@ test("project profiles override built-ins and round-trip their runtime settings"
+@@ -135,10 +138,12 @@ test("project profiles override built-ins and round-trip their runtime settings"
      assert.equal(profile.thinking, "high");
      assert.equal(profile.maxTurns, 8);
      assert.equal(profile.inheritContext, true);
@@ -318,7 +331,7 @@ index cffa088..ed62b12 100644
      assert.match(source, /load_skills: true/);
      assert.match(source, /load_extensions: true/);
      assert.match(source, /Read carefully and report findings\./);
-@@ -1140,6 +1145,7 @@ test("profile flags fall back to the pi-subagents spellings", async () => {
+@@ -1194,6 +1199,7 @@ test("profile flags fall back to the pi-subagents spellings", async () => {
      );
  
      const loaded = listSubagentProfiles(cwd).find((item) => item.name === "legacy-flags");
@@ -327,10 +340,10 @@ index cffa088..ed62b12 100644
      assert.equal(loaded.loadExtensions, true);
    } finally {
 diff --git a/lib/subagents.ts b/lib/subagents.ts
-index 0d60b47..3d5d7c6 100644
+index ec8785f..79298ab 100644
 --- a/lib/subagents.ts
 +++ b/lib/subagents.ts
-@@ -45,6 +45,7 @@ export interface SubagentProfile {
+@@ -48,6 +48,7 @@ export interface SubagentProfile {
    thinking?: ThinkingLevel;
    maxTurns?: number;
    inheritContext: boolean;
@@ -338,7 +351,7 @@ index 0d60b47..3d5d7c6 100644
    runInBackground: boolean;
    promptMode: "replace" | "append";
    color?: string;
-@@ -80,6 +81,7 @@ export interface SubagentResourceSnapshot {
+@@ -83,6 +84,7 @@ export interface SubagentResourceSnapshot {
    loadExtensions: boolean;
    codemode?: true;
    mcp?: true;
@@ -346,7 +359,7 @@ index 0d60b47..3d5d7c6 100644
    /** Extensions load without `ext:` selectors: every tool they register is admitted (#883). */
    allExtensionTools?: true;
    exactSystemPrompt?: string;
-@@ -94,6 +96,7 @@ export interface SubagentSessionResources {
+@@ -97,6 +99,7 @@ export interface SubagentSessionResources {
    loadExtensions: boolean;
    codemode?: true;
    mcp?: true;
@@ -354,7 +367,7 @@ index 0d60b47..3d5d7c6 100644
    allExtensionTools?: true;
    exactSystemPrompt?: string;
  }
-@@ -162,6 +165,7 @@ const MANAGED_FRONTMATTER_KEYS = new Set([
+@@ -163,6 +166,7 @@ const MANAGED_FRONTMATTER_KEYS = new Set([
    "mcp",
    "enabled",
    "inherit_context",
@@ -362,7 +375,7 @@ index 0d60b47..3d5d7c6 100644
    "run_in_background",
    "model",
    "thinking",
-@@ -207,6 +211,7 @@ function validateSavedMcp(value: unknown): SubagentMcp | undefined {
+@@ -208,6 +212,7 @@ function validateSavedMcp(value: unknown): SubagentMcp | undefined {
  const BUILTIN_PROFILES: SubagentProfile[] = [
    {
      name: "general-purpose",
@@ -370,7 +383,7 @@ index 0d60b47..3d5d7c6 100644
      displayName: "General purpose",
      description: "Handle a focused implementation or investigation task",
      systemPrompt: "Work autonomously on the delegated task. Keep the final answer concise and include important files, decisions, and remaining risks.",
-@@ -223,6 +228,7 @@ const BUILTIN_PROFILES: SubagentProfile[] = [
+@@ -224,6 +229,7 @@ const BUILTIN_PROFILES: SubagentProfile[] = [
    },
    {
      name: "explore",
@@ -378,7 +391,7 @@ index 0d60b47..3d5d7c6 100644
      displayName: "Explore",
      description: "Quickly inspect a codebase without modifying it",
      systemPrompt: "Explore the codebase to answer the delegated question. Do not modify files. Report concrete findings with file paths and relevant symbols.",
-@@ -239,6 +245,7 @@ const BUILTIN_PROFILES: SubagentProfile[] = [
+@@ -240,6 +246,7 @@ const BUILTIN_PROFILES: SubagentProfile[] = [
    },
    {
      name: "plan",
@@ -386,15 +399,15 @@ index 0d60b47..3d5d7c6 100644
      displayName: "Plan",
      description: "Design an implementation plan without modifying files",
      systemPrompt: "Produce an implementation-ready plan for the delegated task. Inspect the repository as needed, do not modify files, and call out dependencies, risks, and verification steps.",
-@@ -424,6 +431,7 @@ function parseProfileFile(filePath: string, scope: SubagentScope): SubagentProfi
-       ...(thinkingValue && THINKING_LEVELS.has(thinkingValue) ? { thinking: thinkingValue } : {}),
+@@ -425,6 +432,7 @@ function parseProfileFile(filePath: string, scope: SubagentScope): SubagentProfi
+       ...(isThinkingLevel(thinkingValue) ? { thinking: thinkingValue } : {}),
        ...(maxTurnsValue && maxTurnsValue > 0 ? { maxTurns: maxTurnsValue } : {}),
        inheritContext: booleanValue(data?.inherit_context, false),
 +      loadContextFiles: booleanValue(data?.load_context_files, false),
        runInBackground: booleanValue(data?.run_in_background, false),
        promptMode: data?.prompt_mode === "replace" ? "replace" : "append",
        ...(stringValue(data?.color) ? { color: stringValue(data?.color) } : {}),
-@@ -571,6 +579,7 @@ export function saveSubagentProfile(
+@@ -577,6 +585,7 @@ export function saveSubagentProfile(
      ...(mcp === "on" || stored.mcp !== undefined ? { mcp } : {}),
      enabled: profile.enabled,
      inherit_context: profile.inheritContext,
@@ -402,7 +415,7 @@ index 0d60b47..3d5d7c6 100644
      run_in_background: profile.runInBackground,
      prompt_mode: promptMode,
    };
-@@ -679,6 +688,7 @@ export function readSubagentSessionResources(
+@@ -681,6 +690,7 @@ export function readSubagentSessionResources(
    const loadExtensions = isRecord(snapshot) && snapshot.loadExtensions === true;
    const codemode = isRecord(snapshot) && snapshot.codemode === true;
    const mcp = isRecord(snapshot) && snapshot.mcp === true;
@@ -410,7 +423,7 @@ index 0d60b47..3d5d7c6 100644
    if (
      isRecord(snapshot)
      && snapshot.version === 1
-@@ -703,6 +713,7 @@ export function readSubagentSessionResources(
+@@ -705,6 +715,7 @@ export function readSubagentSessionResources(
        loadExtensions,
        ...(codemode ? { codemode: true as const } : {}),
        ...(mcp ? { mcp: true as const } : {}),

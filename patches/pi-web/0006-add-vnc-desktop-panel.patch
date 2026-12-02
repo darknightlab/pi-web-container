@@ -30,10 +30,10 @@ index 0000000..796b630
 +  });
 +}
 diff --git a/app/globals.css b/app/globals.css
-index 3ffcad6..761efbf 100644
+index 44ff909..784d355 100644
 --- a/app/globals.css
 +++ b/app/globals.css
-@@ -2908,3 +2908,109 @@ span.token.table {
+@@ -3179,3 +3179,109 @@ span.token.table {
      display: none !important;
    }
  }
@@ -144,20 +144,30 @@ index 3ffcad6..761efbf 100644
 +}
 +
 diff --git a/components/AppShell.tsx b/components/AppShell.tsx
-index 7735875..6fb3262 100644
+index 0ae4a40..0664d35 100644
 --- a/components/AppShell.tsx
 +++ b/components/AppShell.tsx
-@@ -23,2 +23,4 @@ import { TerminalPanel } from "./TerminalPanel";
+@@ -24,6 +24,8 @@ import { DebugPanel, DebugPanelBoundary } from "./DebugPanel";
+ import { SessionChatPanel } from "./SessionChatPanel";
+ import { TerminalPanel } from "./TerminalPanel";
  import { newTerminalTab, restoreTerminalTabs, TERMINAL_TABS_KEY, type TerminalTab } from "./terminal-tab-state";
 +import { VncPanel } from "./VncPanel";
 +import { newVncTab, restoreVncTabs, type VncTab } from "./vnc-tab-state";
  import { appendSideTab, restoreSideTabs, sideTabsKey } from "./side-tab-state";
-@@ -572,2 +574,4 @@ export function AppShell() {
+ import { useTheme } from "@/hooks/useTheme";
+ import { useFontPreferences } from "@/hooks/useFontPreferences";
+@@ -641,6 +643,8 @@ export function AppShell() {
+   const fileWorkspaceGenerationRef = useRef(0);
+   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
    const [terminalsRestored, setTerminalsRestored] = useState(false);
 +  // The virtual desktop stays mounted and shares the terminal storage blob.
 +  const [vncTabs, setVncTabs] = useState<VncTab[]>([]);
    // Subagent tabs remain open within a project; side tabs follow their main session.
-@@ -589,2 +593,8 @@ export function AppShell() {
+   const [agentTabs, setAgentTabs] = useState<{ sessionId: string; label: string; side?: boolean }[]>([]);
+   const sideTabOwnerRef = useRef<string | null>(null);
+@@ -658,6 +662,12 @@ export function AppShell() {
+       kind: "terminal" as const,
+       closing: Boolean(tab.closing),
      })),
 +    ...vncTabs.map((tab) => ({
 +      id: tab.id,
@@ -166,7 +176,11 @@ index 7735875..6fb3262 100644
 +      kind: "vnc" as const,
 +    })),
      ...agentTabs.map((tab) => {
-@@ -609,7 +619,11 @@ export function AppShell() {
+       const session = tab.side ? sessionCatalog.find((item) => item.id === tab.sessionId) : undefined;
+       const label = session ? sideChatTitle(session, translate("agentSwitcher.sideChat"), activeSessionFamily?.subagents ?? []) : tab.label;
+@@ -678,11 +688,15 @@ export function AppShell() {
+ 
+   useEffect(() => {
      try {
 -      const saved = restoreTerminalTabs(window.sessionStorage.getItem(TERMINAL_TABS_KEY));
 +      const raw = window.sessionStorage.getItem(TERMINAL_TABS_KEY);
@@ -182,16 +196,25 @@ index 7735875..6fb3262 100644
 +        setActiveFileTabId(activeId);
 +        setRightPanelOpen(saved.open || vnc.open);
        }
-@@ -624,2 +638,3 @@ export function AppShell() {
+     } catch { /* storage is optional */ }
+     setTerminalsRestored(true);
+@@ -693,11 +707,12 @@ export function AppShell() {
+     try {
+       window.sessionStorage.setItem(TERMINAL_TABS_KEY, JSON.stringify({
          tabs: terminalTabs.map(({ id, cwd }) => ({ id, cwd })),
 +        vncTabs: vncTabs.map(({ id }) => ({ id })),
          activeId: activeFileTabId,
-@@ -628,3 +643,3 @@ export function AppShell() {
+         open: rightPanelOpen,
+       }));
      } catch { /* storage is optional */ }
 -  }, [terminalTabs, activeFileTabId, rightPanelOpen, terminalsRestored]);
 +  }, [terminalTabs, vncTabs, activeFileTabId, rightPanelOpen, terminalsRestored]);
  
-@@ -1322,2 +1337,10 @@ export function AppShell() {
+   const rememberSideTabs = useCallback((key: string) => {
+     try {
+@@ -1470,6 +1485,14 @@ export function AppShell() {
+     if (isMobile) setSidebarOpen(false);
+   }, [terminalTabs, isMobile]);
  
 +  const handleOpenVnc = useCallback(() => {
 +    const tab = vncTabs[0] ?? newVncTab();
@@ -202,14 +225,22 @@ index 7735875..6fb3262 100644
 +  }, [vncTabs, isMobile]);
 +
    // Subagent work opens in a right-panel tab instead of hijacking the main chat.
-@@ -1388,4 +1411,4 @@ export function AppShell() {
+   const handleOpenSubagentTab = useCallback((sessionId: string, label: string, side?: boolean) => {
+     setAgentTabs((prev) => prev.some((tab) => tab.sessionId === sessionId)
+@@ -1557,8 +1580,8 @@ export function AppShell() {
+     const replacement = tab.closing === "restart" ? newTerminalTab(tab.cwd) : null;
+     const remaining = terminalTabs.filter((item) => item.id !== tab.id);
      setTerminalTabs((tabs) => tabs.flatMap((item) => item.id !== tab.id ? [item] : replacement ? [replacement] : []));
 -    setActiveFileTabId((current) => current !== tab.id ? current : replacement?.id ?? remaining.at(-1)?.id ?? fileTabs.at(-1)?.id ?? lastAgentTabId(agentTabs));
 -    if (!replacement && !remaining.length && !fileTabs.length && !agentTabs.length) setRightPanelOpen(false);
 +    setActiveFileTabId((current) => current !== tab.id ? current : replacement?.id ?? remaining.at(-1)?.id ?? fileTabs.at(-1)?.id ?? vncTabs.at(-1)?.id ?? lastAgentTabId(agentTabs));
 +    if (!replacement && !remaining.length && !fileTabs.length && !vncTabs.length && !agentTabs.length) setRightPanelOpen(false);
    };
-@@ -1397,2 +1420,12 @@ export function AppShell() {
+ 
+   const handleCloseFileTab = useCallback((tabId: string) => {
+@@ -1566,27 +1589,37 @@ export function AppShell() {
+       setTerminalTabs((tabs) => tabs.map((tab) => tab.id === tabId && !tab.closing ? { ...tab, closing: "close" } : tab));
+       return;
      }
 +    if (vncTabs.some((tab) => tab.id === tabId)) {
 +      const remainingVnc = vncTabs.filter((tab) => tab.id !== tabId);
@@ -222,7 +253,9 @@ index 7735875..6fb3262 100644
 +      return;
 +    }
      if (tabId.startsWith("agent:")) {
-@@ -1402,5 +1435,5 @@ export function AppShell() {
+       const remainingAgents = agentTabs.filter((tab) => `agent:${tab.sessionId}` !== tabId);
+       setAgentTabs(remainingAgents);
+       setActiveFileTabId((cur) => {
          if (cur !== tabId) return cur;
 -        return fileTabs.at(-1)?.id ?? terminalTabs.at(-1)?.id ?? lastAgentTabId(remainingAgents);
 +        return fileTabs.at(-1)?.id ?? terminalTabs.at(-1)?.id ?? vncTabs.at(-1)?.id ?? lastAgentTabId(remainingAgents);
@@ -230,12 +263,15 @@ index 7735875..6fb3262 100644
 -      if (fileTabs.length === 0 && terminalTabs.length === 0 && remainingAgents.length === 0) setRightPanelOpen(false);
 +      if (fileTabs.length === 0 && terminalTabs.length === 0 && vncTabs.length === 0 && remainingAgents.length === 0) setRightPanelOpen(false);
        return;
-@@ -1409,3 +1442,3 @@ export function AppShell() {
+     }
+     setFileTabs((prev) => {
        const next = prev.filter((t) => t.id !== tabId);
 -      if (next.length === 0 && terminalTabs.length === 0 && agentTabs.length === 0) setRightPanelOpen(false);
 +      if (next.length === 0 && terminalTabs.length === 0 && vncTabs.length === 0 && agentTabs.length === 0) setRightPanelOpen(false);
        return next;
-@@ -1415,5 +1448,5 @@ export function AppShell() {
+     });
+     setActiveFileTabId((cur) => {
+       if (cur !== tabId) return cur;
        const remaining = fileTabs.filter((t) => t.id !== tabId);
 -      return remaining.at(-1)?.id ?? terminalTabs.at(-1)?.id ?? lastAgentTabId(agentTabs);
 +      return remaining.at(-1)?.id ?? terminalTabs.at(-1)?.id ?? vncTabs.at(-1)?.id ?? lastAgentTabId(agentTabs);
@@ -243,16 +279,28 @@ index 7735875..6fb3262 100644
 -  }, [fileTabs, terminalTabs, agentTabs]);
 +  }, [fileTabs, terminalTabs, vncTabs, agentTabs]);
  
-@@ -1616,2 +1649,3 @@ export function AppShell() {
+   // An extension's ctx.shutdown() ended the session's runtime, as pi quits: leave it the
+   // way a deleted session is left (the refreshed list shows whether its file remains).
+@@ -1795,6 +1828,7 @@ export function AppShell() {
+         onFileEntryMoved={handleFileEntryMoved}
+         onFileEntryDeleted={handleFileEntryDeleted}
          onOpenTerminal={handleOpenTerminal}
 +        onOpenVnc={handleOpenVnc}
          explorerRefreshKey={explorerRefreshKey}
-@@ -3011,3 +3045,3 @@ export function AppShell() {
-             />
--          ) : !terminalTabs.some((tab) => tab.id === activeFileTabId) && !activeAgentTab ? (
-+          ) : !terminalTabs.some((tab) => tab.id === activeFileTabId) && !vncTabs.some((tab) => tab.id === activeFileTabId) && !activeAgentTab ? (
+         onExplorerRefresh={handleExplorerRefresh}
+         onAtMention={handleAtMention}
+@@ -3241,7 +3275,7 @@ export function AppShell() {
+               </div>
+             );
+           })}
+-          {!activeFileTab?.filePath && !terminalTabs.some((tab) => tab.id === activeFileTabId) && !activeAgentTab && (
++          {!activeFileTab?.filePath && !terminalTabs.some((tab) => tab.id === activeFileTabId) && !vncTabs.some((tab) => tab.id === activeFileTabId) && !activeAgentTab && (
              <div style={{ height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-dim)", fontSize: 12 }}>
-@@ -3027,2 +3061,7 @@ export function AppShell() {
+                {translate("files.noneOpen")}
+             </div>
+@@ -3257,6 +3291,11 @@ export function AppShell() {
+               />
+             </div>
            ))}
 +          {vncTabs.map((tab) => (
 +            <div key={tab.id} hidden={tab.id !== activeFileTabId} style={{ width: "100%", height: "100%" }}>
@@ -260,28 +308,30 @@ index 7735875..6fb3262 100644
 +            </div>
 +          ))}
            {activeAgentTab && (
+             <SessionChatPanel
+               key={activeAgentTab.sessionId}
 diff --git a/components/SessionSidebar.tsx b/components/SessionSidebar.tsx
-index cff9217..686b46f 100644
+index ea8969f..e3034db 100644
 --- a/components/SessionSidebar.tsx
 +++ b/components/SessionSidebar.tsx
-@@ -225,6 +225,7 @@ interface Props {
-   ) => void;
-   onOpenFile?: (filePath: string, fileName: string, options?: { sourceSessionId?: string | null; modeHint?: "diff" }) => void;
+@@ -265,6 +265,7 @@ interface Props {
+   onFileEntryMoved?: (from: string, to: string) => void;
+   onFileEntryDeleted?: (path: string) => void;
    onOpenTerminal?: (cwd: string) => void;
 +  onOpenVnc?: () => void;
    explorerRefreshKey?: number;
    onExplorerRefresh?: () => void;
    onAtMention?: (relativePath: string, isDir: boolean) => void;
-@@ -510,7 +511,7 @@ function buttonAnchor(element: HTMLElement, align: "start" | "end"): SidebarMenu
+@@ -580,7 +581,7 @@ function buttonAnchor(element: HTMLElement, align: "start" | "end"): SidebarMenu
    return { kind: "rect", rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }, align };
  }
  
--export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onOpenTerminal, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange }: Props) {
-+export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onOpenTerminal, onOpenVnc, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange }: Props) {
+-export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSideChat, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onFileEntryMoved, onFileEntryDeleted, onOpenTerminal, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onInsertSessionReference, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange }: Props) {
++export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSideChat, onNewSession, controlRef, onNewSessionContextChange, initialSessionId, initialSessionLinked, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onOpenFile, onFileEntryMoved, onFileEntryDeleted, onOpenTerminal, onOpenVnc, explorerRefreshKey, onExplorerRefresh, onAtMention, onAtMentions, onInsertSessionReference, onBackgroundTaskDone, hiddenFinishedSessionIds, onRunningSessionIdsChange, onSessionsChange }: Props) {
    const { t } = useI18n();
    const isMobile = useIsMobile();
-   const [allSessions, setAllSessions] = useState<SessionInfo[]>([]);
-@@ -2750,6 +2751,14 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
+   // The session list's touch layout (tall rows, ⋯ always shown) follows a
+@@ -3167,6 +3168,14 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
        <TerminalIcon size={keyIconSize} />
      </ToolbarIconButton>
    );
@@ -293,30 +343,30 @@ index cff9217..686b46f 100644
 +      </svg>
 +    </ToolbarIconButton>
 +  );
-   const fileManagerButton = (
+   const uploadButton = (
      <ToolbarIconButton
-       onClick={() => {
-@@ -3093,6 +3102,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
+       ref={uploadButtonRef}
+@@ -3522,6 +3531,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
              </button>
              <div className="sidebar-files-keys" role="group" aria-label={t("sidebar.fileActions")}>
                {terminalButton}
 +              {onOpenVnc && vncButton}
-               {fileManagerButton}
                {uploadButton}
+               {newFolderButton}
                {refreshButton}
-@@ -3164,6 +3174,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
+@@ -3593,6 +3603,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onSelectSid
              {!stacked && explorerCwd && (
                <div className="sidebar-files-actions" role="group" aria-label={t("sidebar.fileActions")}>
                  {onOpenTerminal && terminalButton}
 +                {onOpenVnc && vncButton}
-                 {fileManagerButton}
                  {uploadButton}
+                 {newFolderButton}
                  {refreshButton}
 diff --git a/components/TabBar.tsx b/components/TabBar.tsx
-index 3c8e997..de253ea 100644
+index fca9ffe..3b6cc3d 100644
 --- a/components/TabBar.tsx
 +++ b/components/TabBar.tsx
-@@ -9,7 +9,7 @@ export interface Tab {
+@@ -11,7 +11,7 @@ export interface Tab {
    id: string;
    label: string;
    filePath: string;
@@ -325,7 +375,7 @@ index 3c8e997..de253ea 100644
    closing?: boolean;
    sourceSessionId?: string | null;
    initialDisplayMode?: FileViewerDisplayMode;
-@@ -83,7 +83,7 @@ export function TabBar({ tabs, activeTabId, onSelectTab, onCloseTab, onReorderTa
+@@ -63,7 +63,7 @@ export function TabBar({ tabs, activeTabId, onSelectTab, onCloseTab, onReorderTa
            <div
              key={tab.id}
              role="tab"
@@ -334,7 +384,7 @@ index 3c8e997..de253ea 100644
              aria-selected={isActive}
              draggable={Boolean(onReorderTab)}
              onDragStart={(event) => {
-@@ -164,6 +164,10 @@ export function TabBar({ tabs, activeTabId, onSelectTab, onCloseTab, onReorderTa
+@@ -143,6 +143,10 @@ export function TabBar({ tabs, activeTabId, onSelectTab, onCloseTab, onReorderTa
                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                    <polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" />
                  </svg>
@@ -345,9 +395,9 @@ index 3c8e997..de253ea 100644
                ) : tab.kind === "agent" ? (
                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                    <rect x="5" y="7" width="14" height="11" rx="2" /><path d="M9 11h.01M15 11h.01M9 15h6M12 7V4M10 4h4" />
-@@ -204,8 +208,8 @@ export function TabBar({ tabs, activeTabId, onSelectTab, onCloseTab, onReorderTa
+@@ -182,8 +186,8 @@ export function TabBar({ tabs, activeTabId, onSelectTab, onCloseTab, onReorderTa
+                 padding: 0,
                  flexShrink: 0,
-                 transition: "background 0.1s, color 0.1s",
                }}
 -               title={t(tab.kind === "terminal" ? "terminal.close" : "i18n.close")}
 -               aria-label={`${t(tab.kind === "terminal" ? "terminal.close" : "i18n.close")} ${tab.label}`}
@@ -524,10 +574,10 @@ index 0000000..d38cc13
 +  }
 +}
 diff --git a/lib/i18n/messages/en.ts b/lib/i18n/messages/en.ts
-index 2b897dd..954013c 100644
+index 4aa01c7..b0f40d6 100644
 --- a/lib/i18n/messages/en.ts
 +++ b/lib/i18n/messages/en.ts
-@@ -838,6 +838,14 @@ export const enLocale: LocalePlugin = {
+@@ -900,6 +900,14 @@ export const enLocale: LocalePlugin = {
      "terminal.exited": "Terminal closed",
      "terminal.error": "Connection error",
      "terminal.exitCode": "Process exited with code {code}",
@@ -541,12 +591,31 @@ index 2b897dd..954013c 100644
 +    "vnc.unavailable": "Virtual desktop is not enabled.",
      "chat.outputLocal": "output stays local",
      "chat.outputModel": "output sent to model",
-     "chat.configuredTools": "From settings.json defaultTools",
+     "chat.configuredTools": "From Settings",
+diff --git a/lib/i18n/messages/ko.ts b/lib/i18n/messages/ko.ts
+index 900a8c8..4424bca 100644
+--- a/lib/i18n/messages/ko.ts
++++ b/lib/i18n/messages/ko.ts
+@@ -900,6 +900,14 @@ export const koLocale: LocalePlugin = {
+     "terminal.exited": "터미널 종료됨",
+     "terminal.error": "연결 오류",
+     "terminal.exitCode": "프로세스가 종료 코드 {code}(으)로 종료되었습니다",
++    "vnc.title": "가상 데스크톱",
++    "vnc.tabLabel": "가상 데스크톱: {name}",
++    "vnc.open": "가상 데스크톱 열기 (VNC)",
++    "vnc.close": "가상 데스크톱 닫기",
++    "vnc.reload": "가상 데스크톱 새로고침",
++    "vnc.openInNewTab": "새 탭에서 가상 데스크톱 열기",
++    "vnc.loading": "가상 데스크톱 불러오는 중…",
++    "vnc.unavailable": "가상 데스크톱이 활성화되지 않았습니다.",
+     "chat.outputLocal": "실행 결과를 모델에 보내지 않음",
+     "chat.outputModel": "실행 결과를 모델 컨텍스트에 포함",
+     "chat.configuredTools": "설정값 사용",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
-index d06e115..27d6370 100644
+index 051624a..af8a0e7 100644
 --- a/lib/i18n/messages/zh-CN.ts
 +++ b/lib/i18n/messages/zh-CN.ts
-@@ -838,6 +838,14 @@ export const zhCNLocale: LocalePlugin = {
+@@ -900,6 +900,14 @@ export const zhCNLocale: LocalePlugin = {
      "terminal.exited": "终端已关闭",
      "terminal.error": "连接错误",
      "terminal.exitCode": "进程已退出，退出码 {code}",
@@ -560,12 +629,12 @@ index d06e115..27d6370 100644
 +    "vnc.unavailable": "虚拟桌面未启用。",
      "chat.outputLocal": "输出保留在本地",
      "chat.outputModel": "输出发送给模型",
-     "chat.configuredTools": "取自 settings.json 的 defaultTools",
+     "chat.configuredTools": "取自设置",
 diff --git a/lib/i18n/messages/zh-TW.ts b/lib/i18n/messages/zh-TW.ts
-index d2976da..86b0c32 100644
+index 8412dc9..398b34e 100644
 --- a/lib/i18n/messages/zh-TW.ts
 +++ b/lib/i18n/messages/zh-TW.ts
-@@ -838,6 +838,14 @@ export const zhTWLocale: LocalePlugin = {
+@@ -900,6 +900,14 @@ export const zhTWLocale: LocalePlugin = {
      "terminal.exited": "終端機已關閉",
      "terminal.error": "連線錯誤",
      "terminal.exitCode": "程序已結束，結束代碼 {code}",
@@ -579,7 +648,7 @@ index d2976da..86b0c32 100644
 +    "vnc.unavailable": "虛擬桌面未啟用。",
      "chat.outputLocal": "輸出保留在本地",
      "chat.outputModel": "輸出會傳送給模型",
-     "chat.configuredTools": "取自 settings.json 的 defaultTools",
+     "chat.configuredTools": "取自設定",
 diff --git a/next.config.ts b/next.config.ts
 index 566fcb0..18acdf7 100644
 --- a/next.config.ts
@@ -605,10 +674,10 @@ index 566fcb0..18acdf7 100644
      return [
        {
 diff --git a/proxy.ts b/proxy.ts
-index 1977e56..3b1bafa 100644
+index 0ea805f..140bba2 100644
 --- a/proxy.ts
 +++ b/proxy.ts
-@@ -88,4 +88,4 @@ export function proxy(request: NextRequest) {
+@@ -102,4 +102,4 @@ function routeRequest(request: NextRequest): NextResponse {
    return NextResponse.next();
  }
  

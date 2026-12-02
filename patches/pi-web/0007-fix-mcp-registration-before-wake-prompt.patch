@@ -1,8 +1,8 @@
 diff --git a/lib/builtin-extensions.ts b/lib/builtin-extensions.ts
-index 018890c..1639303 100644
+index a73cb04..04017eb 100644
 --- a/lib/builtin-extensions.ts
 +++ b/lib/builtin-extensions.ts
-@@ -371,20 +371,24 @@ function createMcpBuiltins(
+@@ -415,20 +415,24 @@ function createMcpBuiltins(
      builtin("mcp", gate(
        "mcp",
        mcp.available && mcpHost
@@ -39,13 +39,13 @@ index 018890c..1639303 100644
  }
  
 diff --git a/lib/mcp-host.integration.test.mjs b/lib/mcp-host.integration.test.mjs
-index 4c49b22..8d6161b 100644
+index 4b913be..ff4a89b 100644
 --- a/lib/mcp-host.integration.test.mjs
 +++ b/lib/mcp-host.integration.test.mjs
 @@ -6,7 +6,7 @@ import { join } from "node:path";
  import test from "node:test";
  import { setTimeout as delay } from "node:timers/promises";
- import { fileURLToPath } from "node:url";
+ import { fileURLToPath, pathToFileURL } from "node:url";
 -import { fauxAssistantMessage, fauxProvider, fauxText } from "@earendil-works/pi-ai";
 +import { fauxAssistantMessage, fauxProvider, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
  import {
@@ -97,13 +97,13 @@ index 4c49b22..8d6161b 100644
    await writeMcpConfig({ fixture: fixtureServer() });
    t.after(() => rm(join(agentDir, "mcp.json"), { force: true }));
 diff --git a/lib/mcp-host.ts b/lib/mcp-host.ts
-index e671e80..45e2b26 100644
+index 2b77e47..26657fc 100644
 --- a/lib/mcp-host.ts
 +++ b/lib/mcp-host.ts
-@@ -557,10 +557,11 @@ class HostInstance {
-       // loading the extensions.
-       this.reportActivity(ctx, this.active ? undefined : commands[0]?.sourceInfo?.path);
-     });
+@@ -570,10 +570,11 @@ class HostInstance {
+     // Navigating the tree restores the target branch's loadout from the transcript (the SDK's
+     // `_restoreToolsFromTranscript()`); tools another branch loaded must not come back into it.
+     pi.on("session_tree", () => this.forgetLoadedTools());
 -    pi.on("before_agent_start", () => {
 +    pi.on("before_agent_start", async () => {
        this.clearIdle();
@@ -115,7 +115,7 @@ index e671e80..45e2b26 100644
      });
      pi.on("agent_start", () => {
        this.runActive = true;
-@@ -1072,7 +1073,7 @@ export class McpHost {
+@@ -1173,7 +1174,7 @@ export class McpHost {
      };
    }
  

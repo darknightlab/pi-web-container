@@ -23,10 +23,10 @@ index 9366302..18206f2 100644
      // be able to start a subagent.
      assert.equal(agent.parameters.properties.isolation.type, "string");
 diff --git a/lib/subagent-extension.test.mjs b/lib/subagent-extension.test.mjs
-index ef0cb95..674eef3 100644
+index 9401c4d..3540697 100644
 --- a/lib/subagent-extension.test.mjs
 +++ b/lib/subagent-extension.test.mjs
-@@ -478,6 +478,34 @@ test("Agent resume routes the prompt to the existing-session runtime", async ()
+@@ -525,6 +525,34 @@ test("Agent resume routes the prompt to the existing-session runtime", async ()
    assert.equal(result.content[0].text, "Subagent existing completed.\n\ncontinued");
  });
  
@@ -42,13 +42,13 @@ index ef0cb95..674eef3 100644
 +  });
 +  const context = { sessionManager: { getSessionId: () => "parent-session" } };
 +  const overrides = { thinking: "high", max_turns: 6, inherit_context: true };
-+  await tools.get("Agent").execute("tool-call", { prompt: "Task", description: "Task", ...overrides }, undefined, undefined, context);
++  await tools.get("Agent").execute("tool-call", { subagent_type: "explore", prompt: "Task", description: "Task", ...overrides }, undefined, undefined, context);
 +  assert.equal(started.thinking, "high");
 +  assert.equal(started.maxTurns, 6);
 +  assert.equal(started.inheritContext, true);
 +
 +  // Unset values leave the profile in charge.
-+  await tools.get("Agent").execute("tool-call", { prompt: "Task", description: "Task", thinking: "", inherit_context: undefined }, undefined, undefined, context);
++  await tools.get("Agent").execute("tool-call", { subagent_type: "explore", prompt: "Task", description: "Task", thinking: "", inherit_context: undefined }, undefined, undefined, context);
 +  assert.equal(started.thinking, undefined);
 +  assert.equal(started.maxTurns, undefined);
 +  assert.equal(started.inheritContext, undefined);
@@ -62,10 +62,10 @@ index ef0cb95..674eef3 100644
    const { tools } = await loadTools({
      async start() { throw new Error("must not start"); },
 diff --git a/lib/subagent-extension.ts b/lib/subagent-extension.ts
-index 1c8ed81..b9aadc8 100644
+index 8d37c99..a438661 100644
 --- a/lib/subagent-extension.ts
 +++ b/lib/subagent-extension.ts
-@@ -140,6 +140,9 @@ export interface StartSubagentRequest {
+@@ -141,6 +141,9 @@ export interface StartSubagentRequest {
    description: string;
    runInBackground?: boolean;
    model?: string;
@@ -75,7 +75,7 @@ index 1c8ed81..b9aadc8 100644
    loadContextFiles?: boolean;
    isolation?: "worktree";
    signal?: AbortSignal;
-@@ -294,6 +297,9 @@ export function createSubagentExtension(
+@@ -332,6 +335,9 @@ export function createSubagentExtension(
            run_in_background: Type.Optional(Type.Boolean({ description: "Return immediately and notify this session when complete." })),
            wait_timeout: waitTimeoutParameter(),
            model: Type.Optional(Type.String({ description: 'Optional provider/modelId override. Append ":<level>" (off, minimal, low, medium, high, xhigh, max) to also set the thinking level for this run, e.g. "provider/model:high".' })),
@@ -85,7 +85,7 @@ index 1c8ed81..b9aadc8 100644
            load_context_files: Type.Optional(Type.Boolean({ description: "Load context files (AGENTS.md) for a new subagent. Overrides the profile setting." })),
            isolation: Type.Optional(Type.String({ description: 'Set to "worktree" to run the subagent in an isolated git worktree.' })),
          }),
-@@ -357,6 +363,9 @@ export function createSubagentExtension(
+@@ -395,6 +401,9 @@ export function createSubagentExtension(
                description: params.description,
                ...(params.run_in_background !== undefined ? { runInBackground: params.run_in_background } : {}),
                ...(params.model ? { model: params.model } : {}),
@@ -96,7 +96,7 @@ index 1c8ed81..b9aadc8 100644
                ...(params.isolation === "worktree" ? { isolation: "worktree" as const } : {}),
                signal: childAbort.signal,
 diff --git a/lib/subagent-runtime.test.mjs b/lib/subagent-runtime.test.mjs
-index f89d662..190215a 100644
+index 55b09e6..40cf6a3 100644
 --- a/lib/subagent-runtime.test.mjs
 +++ b/lib/subagent-runtime.test.mjs
 @@ -23,6 +23,19 @@ test("context file loading defaults off and a per-call value overrides the profi
@@ -116,14 +116,14 @@ index f89d662..190215a 100644
 +  assert.equal(turnLimit({ maxTurns: Number.NaN }, {}), undefined);
 +});
 +
- function completedRun() {
-   return {
-     sessionId: "child-session",
+ /** The assistant message entry a fake run appends, which its result reads. */
+ const assistantReply = (text) => ({ type: "message", message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" } });
+ 
 diff --git a/lib/subagent-runtime.ts b/lib/subagent-runtime.ts
-index e4bd0ce..f08e339 100644
+index 8ecccf5..1fb0ed8 100644
 --- a/lib/subagent-runtime.ts
 +++ b/lib/subagent-runtime.ts
-@@ -449,9 +449,10 @@ export function createSubagentController(
+@@ -615,9 +615,10 @@ export function createSubagentController(
          isolatedWorktree = await addWorktree(parent.cwd, `pi-web-agent-${randomUUID()}`);
        }
        const childCwd = isolatedWorktree?.path ?? parent.cwd;
@@ -135,8 +135,8 @@ index e4bd0ce..f08e339 100644
 +      const turnLimit = requestedTurns !== undefined && requestedTurns >= 1 ? requestedTurns : profile.maxTurns;
  
        const agentDir = getAgentDir();
-       const settingsManager = SettingsManager.create(childCwd, agentDir);
-@@ -597,7 +598,8 @@ export function createSubagentController(
+       // The child runs on the parent session's trust, as pi's `--approve` / `--no-approve`
+@@ -765,7 +766,8 @@ export function createSubagentController(
        // a model with a suffix chose both for this run.
        const callModel = parseSubagentModel(parentModelRuntime, request.model);
        const profileModel = callModel ? undefined : parseSubagentModel(parentModelRuntime, profile.model);
