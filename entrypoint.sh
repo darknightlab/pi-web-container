@@ -274,4 +274,25 @@ else
   echo "[entrypoint] noVNC is disabled."
 fi
 
+# Ensure Playwright MCP --extension has a stable token exported in the
+# environment (referenced via ${PLAYWRIGHT_MCP_EXTENSION_TOKEN} in mcp.json so
+# the seeded config stays static) and synced into Chromium's Local Storage.
+pw_token_file="$HOME/.pi/agent/playwright-extension-token"
+if [ -z "${PLAYWRIGHT_MCP_EXTENSION_TOKEN:-}" ]; then
+  if [ -s "$pw_token_file" ]; then
+    PLAYWRIGHT_MCP_EXTENSION_TOKEN=$(tr -d '\r\n' < "$pw_token_file")
+  else
+    PLAYWRIGHT_MCP_EXTENSION_TOKEN=$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("base64url"))')
+    printf '%s\n' "$PLAYWRIGHT_MCP_EXTENSION_TOKEN" > "$pw_token_file"
+    chmod 600 "$pw_token_file"
+  fi
+fi
+export PLAYWRIGHT_MCP_EXTENSION_TOKEN
+if [ -x /usr/local/libexec/pi-web-container/sync-playwright-token.mjs ]; then
+  node /usr/local/libexec/pi-web-container/sync-playwright-token.mjs \
+    "$HOME/.config/chromium/Default/Local Storage/leveldb" \
+    "$PLAYWRIGHT_MCP_EXTENSION_TOKEN" \
+    || echo "[entrypoint] warning: failed to sync Playwright extension token into Chromium Local Storage" >&2
+fi
+
 exec supervisord -c /etc/supervisord.conf

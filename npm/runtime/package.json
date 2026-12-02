@@ -5,6 +5,7 @@
   "description": "Pinned Paseo runtime for pi-web-container; the Pi CLI is installed to match pi-web",
   "dependencies": {
     "@getpaseo/cli": "0.7.0-beta.2",
-    "@getpaseo/server": "0.7.0-beta.2"
+    "@getpaseo/server": "0.7.0-beta.2",
+    "classic-level": "^3.0.0"
   }
 }
