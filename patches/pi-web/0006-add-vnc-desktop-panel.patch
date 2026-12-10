@@ -648,3 +648,21 @@ index 0ea805fe..140bba2b 100644
  
 -export const config = { matcher: ["/", "/login", "/api/:path*"] };
 +export const config = { matcher: ["/", "/login", "/api/:path*", "/vnc/:path*"] };
+diff --git a/lib/i18n/messages/ru.ts b/lib/i18n/messages/ru.ts
+index 5745c6e..ae40da1 100644
+--- a/lib/i18n/messages/ru.ts
++++ b/lib/i18n/messages/ru.ts
+@@ -1892,5 +1892,13 @@ export const ruLocale: LocalePlugin = {
+     "i18n.taskFinished": "Задача завершена.",
+     "i18n.attentionNeeded": "Pi требует вашего внимания",
+     "i18n.extensionInputNeeded": "Расширение ждёт вашего ответа.",
++    "vnc.title": "Виртуальный рабочий стол",
++    "vnc.tabLabel": "Виртуальный рабочий стол: {name}",
++    "vnc.open": "Открыть виртуальный рабочий стол (VNC)",
++    "vnc.close": "Закрыть виртуальный рабочий стол",
++    "vnc.reload": "Перезагрузить виртуальный рабочий стол",
++    "vnc.openInNewTab": "Открыть виртуальный рабочий стол в новой вкладке",
++    "vnc.loading": "Загрузка виртуального рабочего стола…",
++    "vnc.unavailable": "Виртуальный рабочий стол отключён.",
+   },
+ };

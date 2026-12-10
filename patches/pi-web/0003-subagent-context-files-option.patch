@@ -481,3 +481,15 @@ index 5f5d6b8f..469bb3fe 100644
        ...(loadExtensions && snapshot.allExtensionTools === true ? { allExtensionTools: true as const } : {}),
        ...(typeof snapshot.exactSystemPrompt === "string" ? { exactSystemPrompt: snapshot.exactSystemPrompt } : {}),
      };
+diff --git a/lib/i18n/messages/ru.ts b/lib/i18n/messages/ru.ts
+index 5745c6e..1dda21d 100644
+--- a/lib/i18n/messages/ru.ts
++++ b/lib/i18n/messages/ru.ts
+@@ -158,6 +158,7 @@ export const ruLocale: LocalePlugin = {
+     "agents.disable": "Отключить субагента",
+     "agents.builtinPath": "Встроенный профиль",
+     "agents.inheritContext": "Наследовать контекст родителя",
++    "agents.loadContextFiles": "Загружать файлы контекста (AGENTS.md)",
+     "agents.background": "Работать в фоне по умолчанию",
+     "agents.duplicate": "Дублировать",
+     "agents.copyName": "Копия {name}",
