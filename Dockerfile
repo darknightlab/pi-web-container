@@ -79,12 +79,14 @@ ENV CONTAINER_USER=pi \
 COPY entrypoint.sh /usr/local/bin/pi-web-entrypoint
 COPY service.sh /usr/local/libexec/pi-web-container/service
 COPY scripts/chromium-wrapper /usr/local/libexec/pi-web-container/chromium-wrapper
+COPY scripts/dock-autohide.mjs /usr/local/libexec/pi-web-container/dock-autohide.mjs
 COPY scripts/sync-playwright-token.mjs /usr/local/libexec/pi-web-container/sync-playwright-token.mjs
 COPY supervisord.conf /etc/supervisord.conf
 COPY seed/ /usr/share/pi-web-container/seed/
 RUN chmod 755 /usr/local/bin/pi-web-entrypoint \
               /usr/local/libexec/pi-web-container/service \
               /usr/local/libexec/pi-web-container/chromium-wrapper \
+              /usr/local/libexec/pi-web-container/dock-autohide.mjs \
               /usr/local/libexec/pi-web-container/sync-playwright-token.mjs \
  && mkdir -p /etc/chromium/policies/managed \
  && printf '%s\n' \

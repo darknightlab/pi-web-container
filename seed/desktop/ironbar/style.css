@@ -6,7 +6,9 @@
 
 window,
 #bar,
-#bar #center {
+#bar #start,
+#bar #center,
+#bar #end {
   background: transparent;
 }
 
@@ -15,6 +17,12 @@ window,
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 24px;
   padding: 4px 8px;
+}
+
+#edge-strip {
+  min-width: 1920px;
+  min-height: 4px;
+  background: transparent;
 }
 
 .widget,

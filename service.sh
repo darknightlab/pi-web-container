@@ -82,6 +82,9 @@ start_waybar_top() {
 
 start_ironbar() {
   wait_for_wayland
+  if [ -x /usr/local/libexec/pi-web-container/dock-autohide.mjs ]; then
+    node /usr/local/libexec/pi-web-container/dock-autohide.mjs dock &
+  fi
   exec ironbar \
     --config "$HOME/.config/ironbar/config.json" \
     --theme "$HOME/.config/ironbar/style.css"

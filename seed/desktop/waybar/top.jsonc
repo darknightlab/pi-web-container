@@ -8,7 +8,7 @@
   "custom/activities": {
     "format": "●  活动",
     "tooltip": false,
-    "on-click": "fuzzel"
+    "on-click": "sh -c 'pkill -x fuzzel || fuzzel &'"
   },
   "clock": {
     "format": "{:%m月%d日 %H:%M}",

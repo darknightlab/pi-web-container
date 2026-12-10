@@ -1,33 +1,69 @@
 {
-  "position": "bottom",
-  "anchor_to_edges": false,
-  "exclusive_zone": false,
-  "margin": { "bottom": 6 },
-  "icon_theme": "Yaru-blue",
-  "center": [
-    {
-      "type": "launcher",
-      "favorites": ["chromium-browser", "org.gnome.Nautilus", "org.gnome.Console"],
-      "show_names": false,
-      "show_icons": true,
-      "icon_size": 46
-    },
-    {
-      "type": "custom",
-      "bar": [
-        {
-          "type": "button",
-          "name": "apps-btn",
-          "on_click": "!fuzzel &",
-          "widgets": [
-            {
-              "type": "image",
-              "src": "/usr/share/pi-web-container/seed/desktop/ironbar/app-grid.svg",
-              "size": 36
-            }
-          ]
-        }
-      ]
-    }
-  ]
+  "monitors": {
+    "HEADLESS-1": [
+      {
+        "name": "dock-trigger",
+        "position": "bottom",
+        "layer": "overlay",
+        "anchor_to_edges": true,
+        "exclusive_zone": false,
+        "height": 4,
+        "margin": { "bottom": 0 },
+        "start": [
+          {
+            "type": "custom",
+            "class": "dock-edge-trigger",
+            "on_mouse_enter": "sh -c 'kill -USR1 $(cat /tmp/pi-web-container/dock-autohide.pid) 2>/dev/null || true'",
+            "on_mouse_exit": "sh -c 'kill -USR2 $(cat /tmp/pi-web-container/dock-autohide.pid) 2>/dev/null || true'",
+            "bar": [
+              {
+                "type": "label",
+                "name": "edge-strip",
+                "label": ""
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "dock",
+        "position": "bottom",
+        "layer": "top",
+        "anchor_to_edges": false,
+        "exclusive_zone": false,
+        "margin": { "bottom": 6 },
+        "icon_theme": "Yaru-blue",
+        "center": [
+          {
+            "type": "launcher",
+            "favorites": ["chromium-browser", "org.gnome.Nautilus", "org.gnome.Console"],
+            "show_names": false,
+            "show_icons": true,
+            "icon_size": 46,
+            "on_mouse_enter": "sh -c 'kill -USR1 $(cat /tmp/pi-web-container/dock-autohide.pid) 2>/dev/null || true'",
+            "on_mouse_exit": "sh -c 'kill -USR2 $(cat /tmp/pi-web-container/dock-autohide.pid) 2>/dev/null || true'"
+          },
+          {
+            "type": "custom",
+            "on_mouse_enter": "sh -c 'kill -USR1 $(cat /tmp/pi-web-container/dock-autohide.pid) 2>/dev/null || true'",
+            "on_mouse_exit": "sh -c 'kill -USR2 $(cat /tmp/pi-web-container/dock-autohide.pid) 2>/dev/null || true'",
+            "bar": [
+              {
+                "type": "button",
+                "name": "apps-btn",
+                "on_click": "!sh -c 'pkill -x fuzzel || fuzzel &'",
+                "widgets": [
+                  {
+                    "type": "image",
+                    "src": "/usr/share/pi-web-container/seed/desktop/ironbar/app-grid.svg",
+                    "size": 36
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
 }
