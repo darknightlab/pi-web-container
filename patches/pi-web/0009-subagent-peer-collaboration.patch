@@ -1,0 +1,618 @@
+diff --git a/lib/rpc-manager.ts b/lib/rpc-manager.ts
+index 9a2bb919..7bc15c0d 100644
+--- a/lib/rpc-manager.ts
++++ b/lib/rpc-manager.ts
+@@ -11,7 +11,7 @@ import {
+   preferUserBashExtension,
+   preferUserPowerShellExtension,
+ } from "./project-command-env";
+-import { cacheSessionPath, catalogFirstMessage, getLatestModelChange, invalidateSessionListCache, invalidateSessionPathCache, resolveSessionPath } from "./session-reader";
++import { cacheSessionPath, catalogFirstMessage, getLatestModelChange, invalidateSessionListCache, invalidateSessionPathCache, listAllSessions, resolveSessionPath } from "./session-reader";
+ import { realPathOrResolved } from "./paths";
+ import { getProjectTrustStatus, projectTrustReloadOptions } from "./project-trust";
+ import { notifySessionComplete } from "./web-push";
+@@ -149,6 +149,20 @@ const SUBAGENT_CONTROLLER = createSubagentController({
+       ...(options?.parentModelRuntime ? { parentModelRuntime: options.parentModelRuntime } : {}),
+     })).session,
+   resolveSessionPath,
++  listSubagentSessions: async (parentSessionId) => {
++    const sessions = await listAllSessions({ allowStale: true });
++    return sessions.flatMap((session) => {
++      if (session.relation?.kind !== "subagent" || session.relation.parentSessionId !== parentSessionId) return [];
++      return [{
++        sessionId: session.id,
++        parentSessionId,
++        profile: session.relation.profile,
++        description: session.relation.description,
++        status: session.relation.status,
++        createdAt: session.created,
++      }];
++    });
++  },
+   invalidateSessionList: invalidateSessionListCache,
+   isBuiltInSubagentsEnabled,
+ });
+@@ -848,6 +862,9 @@ export async function startRpcSession(
+     const subagentExtensionFactories = [
+       // A shared runtime has the provider already, from the parent's own load.
+       ...(parentModelRuntime ? [] : [llamaCppExtension]),
++      ...(subagentResources && !chatOnly
++        ? [createSubagentExtension(SUBAGENT_CONTROLLER.extensionRuntime, () => [], isBuiltInSubagentsEnabled, { mode: "peer" })]
++        : []),
+       ...(subagentCodemode ? [subagentCodemode] : []),
+       ...(subagentMcp && subagentResources
+         ? [...subagentMcp.extensions, createSubagentMcpPolicyExtension(() => subagentResources)]
+diff --git a/lib/session-file-references-core.ts b/lib/session-file-references-core.ts
+index 48841ab3..a6763517 100644
+--- a/lib/session-file-references-core.ts
++++ b/lib/session-file-references-core.ts
+@@ -5,6 +5,7 @@ import type { SessionEntry, ToolResultMessage } from "./types";
+ // importable on its own. The type rejects a name subagents.ts no longer registers.
+ const SUBAGENT_TOOL_NAMES: ReadonlyArray<typeof SUBAGENT_CONTROL_TOOL_NAMES[number]> = [
+   "Agent",
++  "list_subagents",
+   "get_subagent_result",
+   "steer_subagent",
+   "stop_subagent",
+diff --git a/lib/subagent-extension.test.mjs b/lib/subagent-extension.test.mjs
+index 1cc4a4aa..74c0c3af 100644
+--- a/lib/subagent-extension.test.mjs
++++ b/lib/subagent-extension.test.mjs
+@@ -73,7 +73,7 @@ test("integrated extension exposes the legacy-compatible tool names", async () =
+     sendMessage() {},
+   });
+ 
+-  assert.deepEqual([...tools.keys()], ["Agent", "get_subagent_result", "steer_subagent", "stop_subagent"]);
++  assert.deepEqual([...tools.keys()], ["Agent", "list_subagents", "get_subagent_result", "steer_subagent", "stop_subagent"]);
+   const result = await tools.get("Agent").execute(
+     "tool-call",
+     {
+@@ -105,6 +105,7 @@ test("control tools are model-only and activated on registration", async () => {
+     [...tools.values()].map(({ name, exposure, defaultActive }) => ({ name, exposure, defaultActive })),
+     [
+       { name: "Agent", exposure: "model-only", defaultActive: undefined },
++      { name: "list_subagents", exposure: "model-only", defaultActive: undefined },
+       { name: "get_subagent_result", exposure: "model-only", defaultActive: undefined },
+       { name: "steer_subagent", exposure: "model-only", defaultActive: undefined },
+       { name: "stop_subagent", exposure: "model-only", defaultActive: undefined },
+@@ -131,7 +132,7 @@ test("integrated extension registers no tools while its feature is disabled", as
+   enabled = true;
+   const enabledTools = new Map();
+   await extension.factory({ registerTool(tool) { enabledTools.set(tool.name, tool); } });
+-  assert.deepEqual([...enabledTools.keys()], ["Agent", "get_subagent_result", "steer_subagent", "stop_subagent"]);
++  assert.deepEqual([...enabledTools.keys()], ["Agent", "list_subagents", "get_subagent_result", "steer_subagent", "stop_subagent"]);
+ });
+ 
+ test("Agent tool description lists enabled effective profiles and refreshes when its factory reloads", async () => {
+@@ -908,3 +909,95 @@ test("a foreground result is marked consumed in case its Agent wait expired", as
+   assert.equal(result.isError, true);
+   assert.deepEqual(consumed, [finished]);
+ });
++
++test("peer mode exposes only list_subagents, get_subagent_result, and steer_subagent", async () => {
++  const peerA = run({ sessionId: "child-a", parentSessionId: "parent-1", profile: "explore", description: "Explore API", status: "running" });
++  const peerB = run({ sessionId: "child-b", parentSessionId: "parent-1", profile: "review", description: "Review PR", status: "running" });
++  const finishedPeer = run({
++    sessionId: "child-c",
++    parentSessionId: "parent-1",
++    profile: "explore",
++    description: "Check logs",
++    status: "completed",
++    completedAt: "2026-01-01T00:02:00.000Z",
++    result: "All clean",
++  });
++  const foreignPeer = run({ sessionId: "other-child", parentSessionId: "parent-2", profile: "explore", description: "Other", status: "running" });
++  const byId = new Map([
++    [peerA.sessionId, peerA],
++    [peerB.sessionId, peerB],
++    [finishedPeer.sessionId, finishedPeer],
++    [foreignPeer.sessionId, foreignPeer],
++  ]);
++  const steered = [];
++  const consumed = [];
++  const runtime = {
++    async start() { throw new Error("unused"); },
++    async resume() { throw new Error("unused"); },
++    async get(id) { return byId.get(id) ?? null; },
++    async list(parentId) {
++      return [...byId.values()].filter((r) => r.parentSessionId === parentId).map((r) => ({
++        sessionId: r.sessionId,
++        parentSessionId: r.parentSessionId,
++        profile: r.profile,
++        description: r.description,
++        status: r.status,
++      }));
++    },
++    async steer(id, message, model, thinking) {
++      const target = byId.get(id);
++      if (!target || target.status !== "running") throw new Error("Subagent is not running");
++      steered.push({ id, message, model, thinking });
++    },
++    async abort() {},
++    async notifyParent() {},
++    markResultConsumed(r) { consumed.push(r); },
++  };
++  const tools = new Map();
++  const ext = createSubagentExtension(runtime, () => [], () => true, { mode: "peer" });
++  await ext.factory({ registerTool(tool) { tools.set(tool.name, tool); } });
++
++  assert.deepEqual([...tools.keys()], ["list_subagents", "get_subagent_result", "steer_subagent"]);
++  const peerACtx = { sessionManager: { getSessionId: () => "child-a" } };
++
++  // Lists siblings under the same parent and marks self.
++  const listed = await tools.get("list_subagents").execute("call", {}, undefined, undefined, peerACtx);
++  assert.match(listed.content[0].text, /child-a \(you\) \[running\] \(explore\) — Explore API/);
++  assert.match(listed.content[0].text, /child-b \[running\] \(review\) — Review PR/);
++  assert.doesNotMatch(listed.content[0].text, /other-child/);
++
++  // Steering a sibling prefixes sender identity automatically.
++  const okSteer = await tools.get("steer_subagent").execute("call", { agent_id: "child-b", message: "Check line 42" }, undefined, undefined, peerACtx);
++  assert.equal(okSteer.isError, undefined);
++  assert.deepEqual(steered, [{
++    id: "child-b",
++    message: '[From subagent child-a (explore: "Explore API")]\nCheck line 42',
++    model: undefined,
++    thinking: undefined,
++  }]);
++
++  // Steering a finished sibling matches main-agent steer behavior (runtime refusal).
++  const finishedSteer = await tools.get("steer_subagent").execute("call", { agent_id: "child-c", message: "Hello?" }, undefined, undefined, peerACtx);
++  assert.equal(finishedSteer.isError, true);
++  assert.match(finishedSteer.content[0].text, /Subagent is not running/);
++
++  // Refuses self-steer, cross-session steer, and model/thinking overrides.
++  const selfSteer = await tools.get("steer_subagent").execute("call", { agent_id: "child-a", message: "Self" }, undefined, undefined, peerACtx);
++  assert.equal(selfSteer.isError, true);
++  assert.match(selfSteer.content[0].text, /cannot steer itself/);
++
++  const foreignSteer = await tools.get("steer_subagent").execute("call", { agent_id: "other-child", message: "Hijack" }, undefined, undefined, peerACtx);
++  assert.equal(foreignSteer.isError, true);
++  assert.match(foreignSteer.content[0].text, /does not belong to this session/);
++
++  // Reading a finished sibling's result works and does NOT consume the parent's notification.
++  const peerResult = await tools.get("get_subagent_result").execute("call", { agent_id: "child-c" }, undefined, undefined, peerACtx);
++  assert.equal(peerResult.isError, undefined);
++  assert.match(peerResult.content[0].text, /All clean/);
++  assert.deepEqual(consumed, []);
++
++  // Refuses reading a subagent from another parent session.
++  const foreignResult = await tools.get("get_subagent_result").execute("call", { agent_id: "other-child" }, undefined, undefined, peerACtx);
++  assert.equal(foreignResult.isError, true);
++  assert.match(foreignResult.content[0].text, /does not belong to this session/);
++});
+diff --git a/lib/subagent-extension.ts b/lib/subagent-extension.ts
+index d5ea7219..9c28d5ae 100644
+--- a/lib/subagent-extension.ts
++++ b/lib/subagent-extension.ts
+@@ -173,10 +173,21 @@ export interface SubagentExecution {
+   completion: Promise<SubagentRunInfo>;
+ }
+ 
++export interface SubagentListItem {
++  sessionId: string;
++  parentSessionId: string;
++  profile: string;
++  description: string;
++  status: SubagentRunInfo["status"];
++  createdAt?: string;
++  completedAt?: string;
++}
++
+ export interface SubagentExtensionRuntime {
+   start(request: StartSubagentRequest): Promise<SubagentExecution>;
+   resume(request: ResumeSubagentRequest): Promise<SubagentExecution>;
+   get(sessionId: string): Promise<SubagentRunInfo | null>;
++  list?(parentSessionId: string): Promise<SubagentListItem[]>;
+   steer(sessionId: string, message: string, model?: string, thinking?: string): Promise<void>;
+   /** Stop's path: cancels a queued run, ends an MCP wait, or aborts the running turn. */
+   abort(sessionId: string): Promise<void>;
+@@ -184,6 +195,53 @@ export interface SubagentExtensionRuntime {
+   markResultConsumed(run: Pick<SubagentRunInfo, "sessionId" | "completedAt">): void;
+ }
+ 
++export interface SubagentExtensionOptions {
++  /** `"parent"` registers all control tools; `"peer"` exposes only sibling collaboration tools (list, get_result, steer). */
++  mode?: "parent" | "peer";
++}
++
++interface CallerScope {
++  callerId?: string;
++  callerRun: SubagentRunInfo | null;
++  scopeParentId?: string;
++  isSubagent: boolean;
++}
++
++async function resolveCallerScope(
++  runtime: SubagentExtensionRuntime,
++  isPeer: boolean,
++  ctx?: { sessionManager?: { getSessionId?: () => string } },
++): Promise<CallerScope> {
++  const callerId = ctx?.sessionManager?.getSessionId?.();
++  if (!isPeer) {
++    return { callerId, callerRun: null, scopeParentId: callerId, isSubagent: false };
++  }
++  if (!callerId) return { callerId: undefined, callerRun: null, scopeParentId: undefined, isSubagent: true };
++  const callerRun = await runtime.get(callerId);
++  return {
++    callerId,
++    callerRun,
++    scopeParentId: callerRun?.parentSessionId,
++    isSubagent: true,
++  };
++}
++
++function formatSubagentList(items: readonly SubagentListItem[], callerId?: string): string {
++  if (items.length === 0) return "No subagents in this session.";
++  return items.map((item) => {
++    const selfTag = callerId && item.sessionId === callerId ? " (you)" : "";
++    const label = item.description ? ` — ${item.description}` : "";
++    return `- ${item.sessionId}${selfTag} [${item.status}] (${item.profile})${label}`;
++  }).join("\n");
++}
++
++function formatPeerSteeringMessage(sender: SubagentRunInfo, message: string): string {
++  const label = sender.description
++    ? `${sender.profile}: "${sender.description}"`
++    : sender.profile;
++  return `[From subagent ${sender.sessionId} (${label})]\n${message.trim()}`;
++}
++
+ export type SubagentProfileProvider = () => readonly SubagentProfile[];
+ export type SubagentEnabledProvider = () => boolean;
+ 
+@@ -304,12 +362,15 @@ export function createSubagentExtension(
+   runtime: SubagentExtensionRuntime,
+   getProfiles: SubagentProfileProvider,
+   isEnabled: SubagentEnabledProvider = () => true,
++  options: SubagentExtensionOptions = {},
+ ): InlineExtension {
++  const isPeer = options.mode === "peer";
+   return {
+     name: HOST_SUBAGENT_EXTENSION_NAME,
+     hidden: true,
+     factory: (pi) => {
+       if (!isEnabled()) return;
++      if (!isPeer) {
+       const profiles = getProfiles().filter((profile) => profile.enabled);
+       const profileNames = profiles.map((profile) => profile.name);
+       // The default is general-purpose only while that profile is enabled. Once it is switched off,
+@@ -453,11 +514,41 @@ export function createSubagentExtension(
+           }
+         },
+       }));
++      }
++
++      pi.registerTool(defineTool({
++        name: "list_subagents",
++        label: "List agents",
++        description: isPeer
++          ? "List all subagents belonging to the same parent session (including yourself and sibling subagents), with their IDs, profiles, statuses, and descriptions."
++          : "List all subagents started by this session, with their IDs, profiles, statuses, and descriptions.",
++        promptSnippet: isPeer
++          ? "List sibling subagents in this session so you can inspect results or steer running peers"
++          : "List subagents started by this session",
++        exposure: SUBAGENT_TOOL_EXPOSURE,
++        parameters: Type.Object({}),
++        async execute(_toolCallId, _params, _signal, _onUpdate, ctx) {
++          try {
++            const scope = await resolveCallerScope(runtime, isPeer, ctx);
++            const items = scope.scopeParentId && runtime.list
++              ? await runtime.list(scope.scopeParentId)
++              : [];
++            return {
++              content: [{ type: "text", text: formatSubagentList(items, scope.callerId) }],
++              details: undefined,
++            };
++          } catch (error) {
++            return { content: [{ type: "text", text: errorMessage(error) }], details: undefined, isError: true };
++          }
++        },
++      }));
+ 
+       pi.registerTool(defineTool({
+         name: "get_subagent_result",
+         label: "Get agent result",
+-        description: "Retrieve a subagent session's latest result, such as a report no longer in the conversation. A background run's report arrives on its own when it completes.",
++        description: isPeer
++          ? "Retrieve a sibling subagent's latest result or status."
++          : "Retrieve a subagent session's latest result, such as a report no longer in the conversation. A background run's report arrives on its own when it completes.",
+         exposure: SUBAGENT_TOOL_EXPOSURE,
+         parameters: Type.Object({
+           agent_id: Type.String({ description: "Subagent session ID." }),
+@@ -465,6 +556,7 @@ export function createSubagentExtension(
+           wait_timeout: waitTimeoutParameter(),
+         }),
+         async execute(_toolCallId, params, signal, _onUpdate, ctx) {
++          const scope = await resolveCallerScope(runtime, isPeer, ctx);
+           let run: SubagentRunInfo | null | undefined;
+           if (params.wait) {
+             const timeoutMs = waitTimeoutMs(params.wait_timeout);
+@@ -473,6 +565,7 @@ export function createSubagentExtension(
+                 const found = await runtime.get(params.agent_id);
+                 pollSignal.throwIfAborted();
+                 run = found;
++                if (scope.isSubagent && run && run.parentSessionId !== scope.scopeParentId) return { run };
+                 if (!run || TERMINAL_SUBAGENT_STATUSES.has(run.status)) return { run };
+                 await pollDelay(pollSignal);
+               }
+@@ -486,9 +579,12 @@ export function createSubagentExtension(
+             run = await runtime.get(params.agent_id);
+           }
+           if (!run) return { content: [{ type: "text", text: withSubagentCandidates(`Subagent not found: ${params.agent_id}`, ctx?.sessionManager) }], details: undefined, isError: true };
+-          // A foreground call that hit its wait limit also owes a completion notification.
+-          // Mark every collected terminal run so either notification path can suppress duplicates.
+-          if (TERMINAL_SUBAGENT_STATUSES.has(run.status)) runtime.markResultConsumed(run);
++          if (scope.isSubagent && run.parentSessionId !== scope.scopeParentId) {
++            return { content: [{ type: "text", text: `Subagent ${params.agent_id} does not belong to this session.` }], details: undefined, isError: true };
++          }
++          // Only the parent session consumes its own completion notification; a sibling reading
++          // a peer's result must not suppress the report owed to the parent.
++          if (!scope.isSubagent && TERMINAL_SUBAGENT_STATUSES.has(run.status)) runtime.markResultConsumed(run);
+           return {
+             content: [{ type: "text", text: subagentFinalText(run) }],
+             details: subagentToolDetails(run),
+@@ -500,29 +596,60 @@ export function createSubagentExtension(
+       pi.registerTool(defineTool({
+         name: "steer_subagent",
+         label: "Steer agent",
+-        description: "Send a steering message to a currently running subagent session, optionally switching its model or thinking level first.",
++        description: isPeer
++          ? "Send a steering message to a currently running sibling subagent in the same parent session. Your subagent ID and label are attached automatically so the recipient knows who sent it."
++          : "Send a steering message to a currently running subagent session, optionally switching its model or thinking level first.",
+         exposure: SUBAGENT_TOOL_EXPOSURE,
+-        parameters: Type.Object({
+-          agent_id: Type.String({ description: "Subagent session ID." }),
+-          message: Type.String({ description: "Instruction to inject after the current tool execution." }),
+-          model: Type.Optional(Type.String({ description: 'Optional provider/modelId to switch to before delivering the message, applied from the next turn. Append ":<level>" to also set the thinking level.' })),
+-          thinking: Type.Optional(Type.String({ description: "Optional thinking level (off, minimal, low, medium, high, xhigh, max) to apply before the message, from the next turn." })),
+-        }),
+-        async execute(_toolCallId, params) {
++        parameters: isPeer
++          ? Type.Object({
++              agent_id: Type.String({ description: "Sibling subagent session ID." }),
++              message: Type.String({ description: "Message to inject into the sibling subagent after its current tool execution." }),
++            })
++          : Type.Object({
++              agent_id: Type.String({ description: "Subagent session ID." }),
++              message: Type.String({ description: "Instruction to inject after the current tool execution." }),
++              model: Type.Optional(Type.String({ description: 'Optional provider/modelId to switch to before delivering the message, applied from the next turn. Append ":<level>" to also set the thinking level.' })),
++              thinking: Type.Optional(Type.String({ description: "Optional thinking level (off, minimal, low, medium, high, xhigh, max) to apply before the message, from the next turn." })),
++            }),
++        async execute(_toolCallId, params, _signal, _onUpdate, ctx) {
+           try {
+-            const model = params.model?.trim() || undefined;
+-            const thinking = params.thinking?.trim() || undefined;
+-            await runtime.steer(params.agent_id, params.message, model, thinking);
++            const scope = await resolveCallerScope(runtime, isPeer, ctx);
++            const rawParams = params as { agent_id: string; message: string; model?: string; thinking?: string };
++            const model = rawParams.model?.trim() || undefined;
++            const thinking = rawParams.thinking?.trim() || undefined;
++            if (scope.isSubagent) {
++              if (!scope.callerRun) {
++                throw new Error("Could not resolve calling subagent identity.");
++              }
++              if (rawParams.agent_id === scope.callerId) {
++                throw new Error("A subagent cannot steer itself.");
++              }
++              if (model || thinking) {
++                throw new Error("Subagents cannot change another subagent's model or thinking level.");
++              }
++              const target = await runtime.get(rawParams.agent_id);
++              if (target && target.parentSessionId !== scope.scopeParentId) {
++                throw new Error(`Subagent ${rawParams.agent_id} does not belong to this session.`);
++              }
++              if (!rawParams.message.trim()) {
++                throw new Error("Steering message is required");
++              }
++              const delivered = formatPeerSteeringMessage(scope.callerRun, rawParams.message);
++              await runtime.steer(rawParams.agent_id, delivered);
++              return { content: [{ type: "text", text: `Steering message sent to ${rawParams.agent_id}.` }], details: undefined };
++            }
++            await runtime.steer(rawParams.agent_id, rawParams.message, model, thinking);
+             const switched = model || thinking
+               ? ` Switched${model ? ` to ${model}` : ""}${thinking ? ` with thinking ${thinking}` : ""} from the next turn.`
+               : "";
+-            return { content: [{ type: "text", text: `Steering message sent to ${params.agent_id}.${switched}` }], details: undefined };
++            return { content: [{ type: "text", text: `Steering message sent to ${rawParams.agent_id}.${switched}` }], details: undefined };
+           } catch (error) {
+             return { content: [{ type: "text", text: errorMessage(error) }], details: undefined, isError: true };
+           }
+         },
+       }));
+ 
++      if (!isPeer) {
+       pi.registerTool(defineTool({
+         name: "stop_subagent",
+         label: "Stop agent",
+@@ -581,6 +708,7 @@ export function createSubagentExtension(
+           }
+         },
+       }));
++      }
+     },
+   };
+ }
+diff --git a/lib/subagent-runtime.ts b/lib/subagent-runtime.ts
+index 96c998f2..5e5acd81 100644
+--- a/lib/subagent-runtime.ts
++++ b/lib/subagent-runtime.ts
+@@ -10,12 +10,14 @@ import {
+ } from "@earendil-works/pi-coding-agent";
+ import type { AgentSessionLike } from "./pi-types";
+ import {
++  createSubagentExtension,
+   subagentNotificationText,
+   subagentToolDetails,
+   type ResumeSubagentRequest,
+   type StartSubagentRequest,
+   type SubagentExecution,
+   type SubagentExtensionRuntime,
++  type SubagentListItem,
+ } from "./subagent-extension";
+ import {
+   readSubagentRun,
+@@ -76,6 +78,7 @@ export interface SubagentRuntimeDependencies {
+   /** `parentModelRuntime`: a child's, so it reopens on the runtime it was spawned on. */
+   reopenSession(sessionId: string, sessionFile: string, options?: { parentModelRuntime?: ModelRuntime }): Promise<HostSession>;
+   resolveSessionPath(sessionId: string): Promise<string | null>;
++  listSubagentSessions?(parentSessionId: string): Promise<SubagentListItem[]>;
+   invalidateSessionList(): void;
+   isBuiltInSubagentsEnabled?(): boolean;
+ }
+@@ -83,6 +86,7 @@ export interface SubagentRuntimeDependencies {
+ export interface SubagentController {
+   readonly extensionRuntime: SubagentExtensionRuntime;
+   get(sessionId: string): Promise<SubagentRunInfo | null>;
++  list(parentSessionId: string): Promise<SubagentListItem[]>;
+   steer(sessionId: string, message: string, model?: string, thinking?: string): Promise<void>;
+   abort(sessionId: string): Promise<void>;
+   /** A turn in a child's own chat ended: settles the run a restart cut off, if that is what the file holds. */
+@@ -871,7 +875,11 @@ export function createSubagentController(
+             codemode: codemodeEnabled,
+           })
+         : undefined;
++      const peerExtension = !chatOnly
++        ? createSubagentExtension(extensionRuntime, () => [], dependencies.isBuiltInSubagentsEnabled, { mode: "peer" })
++        : undefined;
+       const extensionFactories = [
++        ...(peerExtension ? [peerExtension] : []),
+         ...(codemodeExtension ? [codemodeExtension] : []),
+         ...(mcp ? [...mcp.extensions, createSubagentMcpPolicyExtension(() => mcpScope)] : []),
+         ...(skillsBinding.loaderOptions.extensionFactories ?? []),
+@@ -1106,6 +1114,28 @@ export function createSubagentController(
+     return run && settleOrphanedRun(run);
+   }
+ 
++  async function list(parentSessionId: string): Promise<SubagentListItem[]> {
++    const byId = new Map<string, SubagentListItem>();
++    const persisted = await dependencies.listSubagentSessions?.(parentSessionId) ?? [];
++    for (const item of persisted) {
++      byId.set(item.sessionId, item);
++    }
++    for (const entry of getSubagentRuns().values()) {
++      const run = entry.run;
++      if (run.parentSessionId !== parentSessionId) continue;
++      byId.set(run.sessionId, {
++        sessionId: run.sessionId,
++        parentSessionId: run.parentSessionId,
++        profile: run.profile,
++        description: run.description,
++        status: run.status,
++        createdAt: run.createdAt,
++        ...(run.completedAt ? { completedAt: run.completedAt } : {}),
++      });
++    }
++    return [...byId.values()].sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
++  }
++
+   async function steer(sessionId: string, message: string, model?: string, thinking?: string): Promise<void> {
+     const wrapper = dependencies.getSession(sessionId);
+     if (!wrapper?.isAlive() || !wrapper.isRunning()) throw refusal("Subagent is not running", 409);
+@@ -1231,9 +1261,12 @@ export function createSubagentController(
+     dependencies.invalidateSessionList();
+   }
+ 
++  const extensionRuntime: SubagentExtensionRuntime = { start, resume, get, list, steer, abort, notifyParent, markResultConsumed };
++
+   return {
+-    extensionRuntime: { start, resume, get, steer, abort, notifyParent, markResultConsumed },
++    extensionRuntime,
+     get,
++    list,
+     steer,
+     abort,
+     settleDirectTurn,
+diff --git a/lib/subagents.test.mjs b/lib/subagents.test.mjs
+index 150bc1d5..34ffdfcd 100644
+--- a/lib/subagents.test.mjs
++++ b/lib/subagents.test.mjs
+@@ -100,7 +100,7 @@ test("an explicitly authored PowerShell tool survives profile read and save", as
+     const saved = saveSubagentProfile(cwd, "project", { ...loaded, description: "Read file metadata" });
+     assert.deepEqual(saved.tools, loaded.tools);
+     assert.deepEqual(listSubagentProfiles(cwd).find((item) => item.name === loaded.name).tools, loaded.tools);
+-    assert.deepEqual(subagentToolOptions({ tools: saved.tools }).tools, loaded.tools);
++    assert.deepEqual(subagentToolOptions({ tools: saved.tools }).tools, [...loaded.tools, "list_subagents", "get_subagent_result", "steer_subagent"]);
+     const { resolveShellTools } = await createJiti(import.meta.url).import("./powershell-settings.ts");
+     assert.deepEqual(resolveShellTools(saved.tools, ["read", "powershell"], "win32"), loaded.tools);
+     assert.deepEqual(resolveShellTools(saved.tools, ["read", "bash"], "linux"), ["read", "bash", "grep"]);
+@@ -799,23 +799,24 @@ test("extension tools are merged while subagent control tools stay excluded", ()
+ });
+ 
+ test("a child without ext: selectors gets no tool allowlist, so tools registered later are admitted (#883)", () => {
+-  const control = ["Agent", "get_subagent_result", "steer_subagent", "stop_subagent"];
++  const parentOnly = ["Agent", "stop_subagent"];
++  const peer = ["list_subagents", "get_subagent_result", "steer_subagent"];
+   const mcp = ["mcp__*", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"];
+-  assert.deepEqual(subagentToolOptions({ tools: ["read", "web_search"] }), { tools: ["read", "web_search"], excludeTools: [...control, ...mcp] });
++  assert.deepEqual(subagentToolOptions({ tools: ["read", "web_search"] }), { tools: ["read", "web_search", ...peer], excludeTools: [...parentOnly, ...mcp] });
+   // An allowlist naming an MCP tool already drops the others in the SDK.
+-  assert.deepEqual(subagentToolOptions({ tools: ["read", "mcp__docs__search"] }), { tools: ["read", "mcp__docs__search"], excludeTools: control });
++  assert.deepEqual(subagentToolOptions({ tools: ["read", "mcp__docs__search"] }), { tools: ["read", "mcp__docs__search", ...peer], excludeTools: parentOnly });
+   assert.deepEqual(subagentToolOptions({ tools: ["read", "grep", "web_search", "codemode"], allExtensionTools: true }), {
+     noTools: "builtin",
+     tools: ["+read", "+grep", "+codemode"],
+-    excludeTools: [...control, "bash", "powershell", "edit", "write", "find", "ls"],
++    excludeTools: [...parentOnly, "bash", "powershell", "edit", "write", "find", "ls"],
+   });
+   // An empty `tools` would be an allowlist that switches every tool off.
+   assert.equal("tools" in subagentToolOptions({ tools: [], allExtensionTools: true }), false);
+   // `mcp: on` admits MCP tools by name, and tool_search unless Code mode reaches the servers.
+   assert.deepEqual(subagentToolOptions({ tools: ["read", "web_search"], mcp: true }), {
+-    tools: ["read", "web_search", "tool_search", ...mcp], excludeTools: control,
++    tools: ["read", "web_search", ...peer, "tool_search", ...mcp], excludeTools: parentOnly,
+   });
+-  assert.deepEqual(subagentToolOptions({ tools: ["read", "codemode"], mcp: true }), { tools: ["read", "codemode", ...mcp], excludeTools: control });
++  assert.deepEqual(subagentToolOptions({ tools: ["read", "codemode"], mcp: true }), { tools: ["read", "codemode", ...peer, ...mcp], excludeTools: parentOnly });
+   assert.deepEqual(
+     subagentToolOptions({ tools: ["read", "codemode"], allExtensionTools: true, mcp: true }),
+     subagentToolOptions({ tools: ["read", "codemode"], allExtensionTools: true }),
+diff --git a/lib/subagents.ts b/lib/subagents.ts
+index 469bb3fe..2199b36d 100644
+--- a/lib/subagents.ts
++++ b/lib/subagents.ts
+@@ -17,7 +17,15 @@ import { isRecord } from "./is-record";
+ export const SUBAGENT_META_TYPE = "pi-web:subagent";
+ export const SUBAGENT_STATUS_TYPE = "pi-web:subagent-status";
+ export const SUBAGENT_RESULT_TYPE = "pi-web:subagent-result";
+-export const SUBAGENT_CONTROL_TOOL_NAMES = ["Agent", "get_subagent_result", "steer_subagent", "stop_subagent"] as const;
++export const SUBAGENT_PARENT_ONLY_TOOL_NAMES = ["Agent", "stop_subagent"] as const;
++export const SUBAGENT_PEER_TOOL_NAMES = ["list_subagents", "get_subagent_result", "steer_subagent"] as const;
++export const SUBAGENT_CONTROL_TOOL_NAMES = [
++  "Agent",
++  "list_subagents",
++  "get_subagent_result",
++  "steer_subagent",
++  "stop_subagent",
++] as const;
+ 
+ export type SubagentStatus = SubagentSessionStatus;
+ export type SubagentCodemode = "inherit" | "on" | "off";
+@@ -757,14 +765,17 @@ const MCP_TOOL_PATTERNS = ["mcp__*", "list_mcp_resources", "list_mcp_resource_te
+  * selectors keep the allowlist, since the SDK admits tools by name, not by source.
+  */
+ export function subagentToolOptions(resources: { tools: readonly string[]; allExtensionTools?: boolean; mcp?: boolean }) {
+-  const excludeTools: string[] = [...SUBAGENT_CONTROL_TOOL_NAMES];
++  // Subagents cannot spawn or stop other subagents, but non-chat-only children keep
++  // peer collaboration tools (list_subagents, get_subagent_result, steer_subagent).
++  const excludeTools: string[] = [...SUBAGENT_PARENT_ONLY_TOOL_NAMES];
++  const peerTools = resources.tools.length > 0 ? SUBAGENT_PEER_TOOL_NAMES : [];
+   if (!resources.allExtensionTools && resources.mcp) {
+     // MCP tools register as their servers connect, long after the allowlist is fixed, so it
+     // admits them by name; `createSubagentMcpPolicyExtension()` keeps out those of extensions the
+     // profile did not select. Without Code mode, `codemode` servers register as `deferred`,
+     // which only `tool_search` declares to the model.
+     const discovery = resources.tools.includes("codemode") ? [] : ["tool_search"];
+-    return { tools: [...new Set([...resources.tools, ...discovery, ...MCP_TOOL_PATTERNS])], excludeTools };
++    return { tools: [...new Set([...resources.tools, ...peerTools, ...discovery, ...MCP_TOOL_PATTERNS])], excludeTools };
+   }
+   if (!resources.allExtensionTools) {
+     // An allowlist that names no MCP tool keeps every MCP tool registered for codemode scripts
+@@ -772,7 +783,7 @@ export function subagentToolOptions(resources: { tools: readonly string[]; allEx
+     // profile did not select registers. A child's allowlist is its whole scope: exclude them.
+     const namesMcp = resources.tools.some((name) => name.startsWith("mcp__"));
+     return {
+-      tools: [...resources.tools],
++      tools: [...new Set([...resources.tools, ...peerTools])],
+       excludeTools: namesMcp
+         ? excludeTools
+         : [...excludeTools, ...MCP_TOOL_PATTERNS.filter((name) => !resources.tools.includes(name))],
