@@ -1,5 +1,5 @@
 diff --git a/app/api/subagents/profiles/route.test.mjs b/app/api/subagents/profiles/route.test.mjs
-index 85661ad..137137d 100644
+index 85661ad4..137137d6 100644
 --- a/app/api/subagents/profiles/route.test.mjs
 +++ b/app/api/subagents/profiles/route.test.mjs
 @@ -35,6 +35,7 @@ function profile(overrides = {}) {
@@ -33,7 +33,7 @@ index 85661ad..137137d 100644
    const deleteResponse = await DELETE(jsonRequest("DELETE", { cwd, scope: "project", name: "api-test-agent" }));
    assert.equal(deleteResponse.status, 200);
 diff --git a/app/api/subagents/profiles/route.ts b/app/api/subagents/profiles/route.ts
-index 5b10695..31742a9 100644
+index 5b106957..31742a91 100644
 --- a/app/api/subagents/profiles/route.ts
 +++ b/app/api/subagents/profiles/route.ts
 @@ -95,6 +95,7 @@ export async function PATCH(req: Request) {
@@ -45,40 +45,33 @@ index 5b10695..31742a9 100644
        color: source.color,
        isolation: source.isolation,
 diff --git a/components/AgentsConfig.test.mjs b/components/AgentsConfig.test.mjs
-index 88ea558..5b44b6b 100644
+index 77dd305e..b4ae7bbe 100644
 --- a/components/AgentsConfig.test.mjs
 +++ b/components/AgentsConfig.test.mjs
-@@ -61,3 +61,9 @@ test("a profile model's pi :level suffix names its base model; a listed colon id
+@@ -62,3 +62,10 @@ test("a profile model's pi :level suffix names its base model; a listed colon id
    assert.equal(base("openai/gpt-5:turbo", isListed), "openai/gpt-5:turbo");
    assert.equal(base("openai/gpt-5:", isListed), "openai/gpt-5:");
  });
 +
 +test("profiles expose and round-trip the context-file loading toggle", () => {
 +  assert.match(source, /<Toggle label=\{t\("agents\.loadContextFiles"\)\} disabled=\{disabled\} checked=\{draft\.loadContextFiles\}/);
-+  const declaration = source.slice(source.indexOf("function editableProfile("), source.indexOf("function profileKey("));
-+  assert.match(declaration, /loadContextFiles: profile\.loadContextFiles/);
++  for (const loadContextFiles of [false, true]) {
++    assert.equal(editableProfile({ name: "reviewer", tools: [], loadSkills: false, loadExtensions: false, loadContextFiles }).loadContextFiles, loadContextFiles);
++  }
 +});
 diff --git a/components/AgentsConfig.tsx b/components/AgentsConfig.tsx
-index 30578fe..78e675d 100644
+index 0b8a2fd5..180ace36 100644
 --- a/components/AgentsConfig.tsx
 +++ b/components/AgentsConfig.tsx
-@@ -59,6 +59,7 @@ const EMPTY_PROFILE: EditableProfile = {
+@@ -61,6 +61,7 @@ const EMPTY_PROFILE: EditableProfile = {
    mcp: "off",
    promptMode: "append",
    inheritContext: false,
-+  loadContextFiles: false,
++  loadContextFiles: true,
    runInBackground: false,
    enabled: true,
  };
-@@ -100,6 +101,7 @@ function editableProfile(profile: SubagentProfile): EditableProfile {
-     ...(profile.thinking ? { thinking: profile.thinking } : {}),
-     ...(profile.maxTurns ? { maxTurns: profile.maxTurns } : {}),
-     inheritContext: profile.inheritContext,
-+    loadContextFiles: profile.loadContextFiles,
-     runInBackground: profile.runInBackground,
-     enabled: profile.enabled,
-   };
-@@ -704,6 +706,7 @@ export function AgentsConfig({
+@@ -695,6 +696,7 @@ export function AgentsConfig({
  
                    <div style={{ display: "flex", flexWrap: "wrap", gap: "10px 20px" }}>
                      <Toggle label={t("agents.inheritContext")} disabled={disabled} checked={draft.inheritContext} onChange={(checked) => update("inheritContext", checked)} />
@@ -86,23 +79,35 @@ index 30578fe..78e675d 100644
                      <Toggle label={t("agents.background")} disabled={disabled} checked={draft.runInBackground} onChange={(checked) => update("runInBackground", checked)} />
                    </div>
                  </ConfigDetailStack>
+diff --git a/components/agents-config-helpers.ts b/components/agents-config-helpers.ts
+index 80b6500b..e7fa2925 100644
+--- a/components/agents-config-helpers.ts
++++ b/components/agents-config-helpers.ts
+@@ -29,6 +29,7 @@ export function editableProfile(profile: SubagentProfile): EditableProfile {
+     ...(profile.thinking ? { thinking: profile.thinking } : {}),
+     ...(profile.maxTurns ? { maxTurns: profile.maxTurns } : {}),
+     inheritContext: profile.inheritContext,
++    loadContextFiles: profile.loadContextFiles,
+     runInBackground: profile.runInBackground,
+     enabled: profile.enabled,
+   };
 diff --git a/lib/i18n/messages/en.ts b/lib/i18n/messages/en.ts
-index 8b4abf2..4aa01c7 100644
+index 61be9253..474284e9 100644
 --- a/lib/i18n/messages/en.ts
 +++ b/lib/i18n/messages/en.ts
-@@ -156,6 +156,7 @@ export const enLocale: LocalePlugin = {
-     "agents.disable": "Disable sub-agent",
-     "agents.builtinPath": "Built-in profile",
-     "agents.inheritContext": "Inherit parent context",
-+    "agents.loadContextFiles": "Load context instruction files",
-     "agents.background": "Run in background by default",
-     "agents.duplicate": "Duplicate",
-     "agents.copyName": "{name} copy",
+@@ -158,6 +158,7 @@ export const enMessages = {
+   "agents.disable": "Disable sub-agent",
+   "agents.builtinPath": "Built-in profile",
+   "agents.inheritContext": "Inherit parent context",
++  "agents.loadContextFiles": "Load context instruction files",
+   "agents.background": "Run in background by default",
+   "agents.duplicate": "Duplicate",
+   "agents.copyName": "{name} copy",
 diff --git a/lib/i18n/messages/ko.ts b/lib/i18n/messages/ko.ts
-index c984789..900a8c8 100644
+index 8f7251dd..7e3a5597 100644
 --- a/lib/i18n/messages/ko.ts
 +++ b/lib/i18n/messages/ko.ts
-@@ -156,6 +156,7 @@ export const koLocale: LocalePlugin = {
+@@ -158,6 +158,7 @@ export const koLocale: LocalePlugin = {
      "agents.disable": "서브 에이전트 끄기",
      "agents.builtinPath": "내장 프로필",
      "agents.inheritContext": "상위 세션 컨텍스트 이어받기",
@@ -111,10 +116,10 @@ index c984789..900a8c8 100644
      "agents.duplicate": "복제",
      "agents.copyName": "{name} 사본",
 diff --git a/lib/i18n/messages/zh-CN.ts b/lib/i18n/messages/zh-CN.ts
-index d05128f..051624a 100644
+index a845f485..091f34d4 100644
 --- a/lib/i18n/messages/zh-CN.ts
 +++ b/lib/i18n/messages/zh-CN.ts
-@@ -156,6 +156,7 @@ export const zhCNLocale: LocalePlugin = {
+@@ -158,6 +158,7 @@ export const zhCNLocale: LocalePlugin = {
      "agents.disable": "停用子代理",
      "agents.builtinPath": "内置配置",
      "agents.inheritContext": "继承父会话上下文",
@@ -123,10 +128,10 @@ index d05128f..051624a 100644
      "agents.duplicate": "创建副本",
      "agents.copyName": "{name} 副本",
 diff --git a/lib/i18n/messages/zh-TW.ts b/lib/i18n/messages/zh-TW.ts
-index 037bd64..8412dc9 100644
+index 92512e09..57b8d6e1 100644
 --- a/lib/i18n/messages/zh-TW.ts
 +++ b/lib/i18n/messages/zh-TW.ts
-@@ -156,6 +156,7 @@ export const zhTWLocale: LocalePlugin = {
+@@ -158,6 +158,7 @@ export const zhTWLocale: LocalePlugin = {
      "agents.disable": "停用子代理",
      "agents.builtinPath": "內建設定檔",
      "agents.inheritContext": "繼承父工作階段上下文",
@@ -135,20 +140,19 @@ index 037bd64..8412dc9 100644
      "agents.duplicate": "建立副本",
      "agents.copyName": "{name} 副本",
 diff --git a/lib/rpc-manager.ts b/lib/rpc-manager.ts
-index 1ea2120..49b734a 100644
+index 52eb6aea..2f5b5485 100644
 --- a/lib/rpc-manager.ts
 +++ b/lib/rpc-manager.ts
-@@ -3888,7 +3888,7 @@ export async function startRpcSession(
-             extensionFactories: subagentExtensionFactories,
-             noPromptTemplates: true,
-             noThemes: true,
--            noContextFiles: true,
-+            noContextFiles: !subagentResources.loadContextFiles,
-             ...(chatOnly
-               ? {
-                   systemPrompt: " ",
+@@ -874,6 +874,7 @@ export async function startRpcSession(
+             ...subagentPromptLoaderOptions({
+               appendSystemPrompt: subagentResources.appendSystemPrompt,
+               exactSystemPrompt: subagentExactPrompt,
++              ...(subagentResources.loadContextFiles !== undefined ? { loadContextFiles: subagentResources.loadContextFiles } : {}),
+             }),
+           }
+         : chatOnly
 diff --git a/lib/subagent-extension.test.mjs b/lib/subagent-extension.test.mjs
-index 22a3a44..9401c4d 100644
+index 93b125df..702ba67f 100644
 --- a/lib/subagent-extension.test.mjs
 +++ b/lib/subagent-extension.test.mjs
 @@ -41,6 +41,7 @@ test("integrated extension exposes the legacy-compatible tool names", async () =
@@ -167,7 +171,7 @@ index 22a3a44..9401c4d 100644
        description: "Find parser",
        run_in_background: true,
      },
-@@ -523,6 +525,24 @@ test("Agent resume routes the prompt to the existing-session runtime", async ()
+@@ -524,6 +526,24 @@ test("Agent resume routes the prompt to the existing-session runtime", async ()
    assert.equal(result.content[0].text, "Subagent existing completed.\n\ncontinued");
  });
  
@@ -193,10 +197,10 @@ index 22a3a44..9401c4d 100644
    let finish;
    const notifications = [];
 diff --git a/lib/subagent-extension.ts b/lib/subagent-extension.ts
-index 78c3e61..8d37c99 100644
+index dda372e8..2eaa6558 100644
 --- a/lib/subagent-extension.ts
 +++ b/lib/subagent-extension.ts
-@@ -141,6 +141,7 @@ export interface StartSubagentRequest {
+@@ -144,6 +144,7 @@ export interface StartSubagentRequest {
    description: string;
    runInBackground?: boolean;
    model?: string;
@@ -204,7 +208,7 @@ index 78c3e61..8d37c99 100644
    isolation?: "worktree";
    signal?: AbortSignal;
    onUpdate?: (run: SubagentRunInfo) => void;
-@@ -331,6 +332,7 @@ export function createSubagentExtension(
+@@ -336,6 +337,7 @@ export function createSubagentExtension(
            run_in_background: Type.Optional(Type.Boolean({ description: "Return immediately and notify this session when complete." })),
            wait_timeout: waitTimeoutParameter(),
            model: Type.Optional(Type.String({ description: 'Optional provider/modelId override. Append ":<level>" (off, minimal, low, medium, high, xhigh, max) to also set the thinking level for this run, e.g. "provider/model:high".' })),
@@ -212,7 +216,7 @@ index 78c3e61..8d37c99 100644
            isolation: Type.Optional(Type.String({ description: 'Set to "worktree" to run the subagent in an isolated git worktree.' })),
          }),
          async execute(toolCallId, params, signal, onUpdate, ctx) {
-@@ -366,6 +368,7 @@ export function createSubagentExtension(
+@@ -371,6 +373,7 @@ export function createSubagentExtension(
                const creationOptions = [
                  params.model?.trim() && "model",
                  params.input_files?.length && "input_files",
@@ -220,7 +224,7 @@ index 78c3e61..8d37c99 100644
                  params.isolation?.trim() && "isolation",
                ].filter(Boolean);
                if (creationOptions.length > 0) {
-@@ -392,6 +395,7 @@ export function createSubagentExtension(
+@@ -397,6 +400,7 @@ export function createSubagentExtension(
                description: params.description,
                ...(params.run_in_background !== undefined ? { runInBackground: params.run_in_background } : {}),
                ...(params.model ? { model: params.model } : {}),
@@ -228,8 +232,27 @@ index 78c3e61..8d37c99 100644
                ...(params.isolation === "worktree" ? { isolation: "worktree" as const } : {}),
                signal: childAbort.signal,
                onUpdate: update,
+diff --git a/lib/subagent-prompt.ts b/lib/subagent-prompt.ts
+index b4705730..593bb6d1 100644
+--- a/lib/subagent-prompt.ts
++++ b/lib/subagent-prompt.ts
+@@ -154,12 +154,13 @@ export function serializeParentContext(parentMessages: ParentMessages, limit: nu
+ export function subagentPromptLoaderOptions(options: {
+   appendSystemPrompt: readonly string[];
+   exactSystemPrompt?: string;
++  loadContextFiles?: boolean;
+ }) {
+   const exact = options.exactSystemPrompt !== undefined;
+   return {
+     noPromptTemplates: true,
+     noThemes: true,
+-    noContextFiles: exact,
++    noContextFiles: options.loadContextFiles !== undefined ? !options.loadContextFiles : exact,
+     ...(exact
+       ? {
+           systemPrompt: " ",
 diff --git a/lib/subagent-runtime.test.mjs b/lib/subagent-runtime.test.mjs
-index e07b1a2..55b09e6 100644
+index 13858783..53027c07 100644
 --- a/lib/subagent-runtime.test.mjs
 +++ b/lib/subagent-runtime.test.mjs
 @@ -1,5 +1,5 @@
@@ -239,17 +262,16 @@ index e07b1a2..55b09e6 100644
  import { tmpdir } from "node:os";
  import { join } from "node:path";
  import test from "node:test";
-@@ -8,6 +8,21 @@ import { createJiti } from "jiti";
+@@ -8,6 +8,20 @@ import { createJiti } from "jiti";
  const jiti = createJiti(import.meta.url);
  const { createSubagentController, getSessionIdsWithUnsettledSubagentRuns, hasUnsettledSubagentRun, subagentDebugSnapshot } = await jiti.import("./subagent-runtime.ts");
  const { SUBAGENT_NOTIFICATION_PREFIX, subagentFinalText } = await jiti.import("./subagent-extension.ts");
 +
-+test("context file loading defaults off and a per-call value overrides the profile", async () => {
++test("context file loading respects profile and per-call overrides", async () => {
 +  const source = await readFile(new URL("./subagent-runtime.ts", import.meta.url), "utf8");
 +  const expression = source.match(/const loadContextFiles = ([^;]+);/)[1];
 +  assert.equal(expression, "request.loadContextFiles ?? profile.loadContextFiles");
-+  assert.match(source, /noContextFiles: !loadContextFiles,/);
-+  assert.match(source, /\.\.\.\(loadContextFiles \? \{ loadContextFiles: true as const \} : \{\}\)/);
++  assert.match(source, /subagentPromptLoaderOptions\(\{[\s\S]*?loadContextFiles,/);
 +  const resolve = new Function("request", "profile", `return ${expression};`);
 +  for (const profileValue of [false, true]) {
 +    for (const override of [undefined, false, true]) {
@@ -262,10 +284,10 @@ index e07b1a2..55b09e6 100644
  const assistantReply = (text) => ({ type: "message", message: { role: "assistant", content: [{ type: "text", text }], stopReason: "stop" } });
  
 diff --git a/lib/subagent-runtime.ts b/lib/subagent-runtime.ts
-index 6659df0..8ecccf5 100644
+index e48851c5..20f8851f 100644
 --- a/lib/subagent-runtime.ts
 +++ b/lib/subagent-runtime.ts
-@@ -681,6 +681,7 @@ export function createSubagentController(
+@@ -840,6 +840,7 @@ export function createSubagentController(
          ...(skillsBinding.loaderOptions.extensionFactories ?? []),
        ];
        if (!chatOnly) initTheme();
@@ -273,25 +295,24 @@ index 6659df0..8ecccf5 100644
        const services = await createAgentSessionServices({
          cwd: childCwd,
          agentDir,
-@@ -692,7 +693,7 @@ export function createSubagentController(
-           ...(extensionFactories.length > 0 ? { extensionFactories } : {}),
-           noPromptTemplates: true,
-           noThemes: true,
--          noContextFiles: true,
-+          noContextFiles: !loadContextFiles,
-           ...(chatOnly || promptPlan.exactSystemPrompt !== undefined
-             ? {
-                 systemPrompt: " ",
-@@ -746,6 +747,7 @@ export function createSubagentController(
+@@ -852,6 +853,7 @@ export function createSubagentController(
+           ...subagentPromptLoaderOptions({
+             appendSystemPrompt,
+             exactSystemPrompt: promptPlan.exactSystemPrompt,
++            loadContextFiles,
+           }),
+         },
+       });
+@@ -899,6 +901,7 @@ export function createSubagentController(
            tools: [...activeTools],
            ...(codemodeEnabled ? { codemode: true as const } : {}),
            ...(mcpEnabled ? { mcp: true as const } : {}),
-+          ...(loadContextFiles ? { loadContextFiles: true as const } : {}),
++          loadContextFiles,
            loadSkills: profile.loadSkills,
            ...(profile.skills !== undefined ? { skills: [...profile.skills] } : {}),
            loadExtensions: profile.loadExtensions,
 diff --git a/lib/subagents.test.mjs b/lib/subagents.test.mjs
-index febc821..4efcf46 100644
+index 80ea8c6c..150bc1d5 100644
 --- a/lib/subagents.test.mjs
 +++ b/lib/subagents.test.mjs
 @@ -52,6 +52,7 @@ function profile(overrides = {}) {
@@ -306,7 +327,7 @@ index febc821..4efcf46 100644
    const profiles = listSubagentProfiles(testAgentDir);
    for (const builtin of profiles.filter((item) => item.scope === "builtin")) {
      assert.match(builtin.name, /^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-+    assert.equal(builtin.loadContextFiles, false);
++    assert.equal(builtin.loadContextFiles, true);
    }
    for (const name of ["explore", "plan"]) {
      const builtin = profiles.find((item) => item.name === name);
@@ -335,12 +356,12 @@ index febc821..4efcf46 100644
      );
  
      const loaded = listSubagentProfiles(cwd).find((item) => item.name === "legacy-flags");
-+    assert.equal(loaded.loadContextFiles, false);
++    assert.equal(loaded.loadContextFiles, true);
      assert.equal(loaded.loadSkills, false);
      assert.equal(loaded.loadExtensions, true);
    } finally {
 diff --git a/lib/subagents.ts b/lib/subagents.ts
-index ec8785f..79298ab 100644
+index 5f5d6b8f..469bb3fe 100644
 --- a/lib/subagents.ts
 +++ b/lib/subagents.ts
 @@ -48,6 +48,7 @@ export interface SubagentProfile {
@@ -355,7 +376,7 @@ index ec8785f..79298ab 100644
    loadExtensions: boolean;
    codemode?: true;
    mcp?: true;
-+  loadContextFiles?: true;
++  loadContextFiles?: boolean;
    /** Extensions load without `ext:` selectors: every tool they register is admitted (#883). */
    allExtensionTools?: true;
    exactSystemPrompt?: string;
@@ -363,7 +384,7 @@ index ec8785f..79298ab 100644
    loadExtensions: boolean;
    codemode?: true;
    mcp?: true;
-+  loadContextFiles?: true;
++  loadContextFiles?: boolean;
    allExtensionTools?: true;
    exactSystemPrompt?: string;
  }
@@ -379,7 +400,7 @@ index ec8785f..79298ab 100644
  const BUILTIN_PROFILES: SubagentProfile[] = [
    {
      name: "general-purpose",
-+    loadContextFiles: false,
++    loadContextFiles: true,
      displayName: "General purpose",
      description: "Handle a focused implementation or investigation task",
      systemPrompt: "Work autonomously on the delegated task. Keep the final answer concise and include important files, decisions, and remaining risks.",
@@ -387,7 +408,7 @@ index ec8785f..79298ab 100644
    },
    {
      name: "explore",
-+    loadContextFiles: false,
++    loadContextFiles: true,
      displayName: "Explore",
      description: "Quickly inspect a codebase without modifying it",
      systemPrompt: "Explore the codebase to answer the delegated question. Do not modify files. Report concrete findings with file paths and relevant symbols.",
@@ -395,19 +416,48 @@ index ec8785f..79298ab 100644
    },
    {
      name: "plan",
-+    loadContextFiles: false,
++    loadContextFiles: true,
      displayName: "Plan",
      description: "Design an implementation plan without modifying files",
      systemPrompt: "Produce an implementation-ready plan for the delegated task. Inspect the repository as needed, do not modify files, and call out dependencies, risks, and verification steps.",
-@@ -425,6 +432,7 @@ function parseProfileFile(filePath: string, scope: SubagentScope): SubagentProfi
+@@ -407,26 +414,32 @@ function parseProfileFile(filePath: string, scope: SubagentScope): SubagentProfi
+           denied === "*" || allowed === denied || allowed.startsWith(`${denied}/`)
+         ));
+       });
++    const allowedTools = tools.filter((tool) => !disallowedTools.has(tool));
++    const loadSkills = profileResourceSwitch(data?.load_skills ?? data?.skills, false);
++    const loadExtensions = profileResourceSwitch(data?.load_extensions ?? data?.extensions, extensionSelectors.length > 0);
++    const promptMode = data?.prompt_mode === "replace" ? "replace" : "append";
++    const defaultLoadContextFiles = promptMode !== "replace" && (allowedTools.length > 0 || loadSkills || loadExtensions);
+     return {
+       name,
+       displayName: stringValue(data?.display_name) ?? name,
+       description: stringValue(data?.description) ?? name,
+       systemPrompt: rest.trim(),
+-      tools: tools.filter((tool) => !disallowedTools.has(tool)),
++      tools: allowedTools,
+       ...(extensionSelectors.length > 0 ? { extensionTools } : {}),
+       ...(disallowedExtensionTools.length > 0 ? { disallowedExtensionTools } : {}),
+       ...(skills !== undefined ? { skills } : {}),
+       ...(extensions !== undefined ? { extensions } : {}),
+-      loadSkills: profileResourceSwitch(data?.load_skills ?? data?.skills, false),
+-      loadExtensions: profileResourceSwitch(data?.load_extensions ?? data?.extensions, extensionSelectors.length > 0),
++      loadSkills,
++      loadExtensions,
+       codemode,
+       mcp: parseMcp(data?.mcp),
+       ...(stringValue(data?.model) ? { model: stringValue(data?.model) } : {}),
        ...(isThinkingLevel(thinkingValue) ? { thinking: thinkingValue } : {}),
        ...(maxTurnsValue && maxTurnsValue > 0 ? { maxTurns: maxTurnsValue } : {}),
        inheritContext: booleanValue(data?.inherit_context, false),
-+      loadContextFiles: booleanValue(data?.load_context_files, false),
++      loadContextFiles: booleanValue(data?.load_context_files, defaultLoadContextFiles),
        runInBackground: booleanValue(data?.run_in_background, false),
-       promptMode: data?.prompt_mode === "replace" ? "replace" : "append",
+-      promptMode: data?.prompt_mode === "replace" ? "replace" : "append",
++      promptMode,
        ...(stringValue(data?.color) ? { color: stringValue(data?.color) } : {}),
-@@ -577,6 +585,7 @@ export function saveSubagentProfile(
+       ...(data?.isolation === "worktree" || data?.isolation === "off" ? { isolation: data.isolation } : {}),
+       ...(typeof data?.persist_session === "boolean" ? { persistSession: data.persist_session } : {}),
+@@ -577,6 +590,7 @@ export function saveSubagentProfile(
      ...(mcp === "on" || stored.mcp !== undefined ? { mcp } : {}),
      enabled: profile.enabled,
      inherit_context: profile.inheritContext,
@@ -415,19 +465,19 @@ index ec8785f..79298ab 100644
      run_in_background: profile.runInBackground,
      prompt_mode: promptMode,
    };
-@@ -681,6 +690,7 @@ export function readSubagentSessionResources(
+@@ -686,6 +700,7 @@ export function readSubagentSessionResources(
    const loadExtensions = isRecord(snapshot) && snapshot.loadExtensions === true;
    const codemode = isRecord(snapshot) && snapshot.codemode === true;
    const mcp = isRecord(snapshot) && snapshot.mcp === true;
-+  const loadContextFiles = isRecord(snapshot) && snapshot.loadContextFiles === true;
++  const loadContextFiles = isRecord(snapshot) && typeof snapshot.loadContextFiles === "boolean" ? snapshot.loadContextFiles : undefined;
    if (
      isRecord(snapshot)
      && snapshot.version === 1
-@@ -705,6 +715,7 @@ export function readSubagentSessionResources(
+@@ -710,6 +725,7 @@ export function readSubagentSessionResources(
        loadExtensions,
        ...(codemode ? { codemode: true as const } : {}),
        ...(mcp ? { mcp: true as const } : {}),
-+      ...(loadContextFiles ? { loadContextFiles: true as const } : {}),
++      ...(loadContextFiles !== undefined ? { loadContextFiles } : {}),
        ...(loadExtensions && snapshot.allExtensionTools === true ? { allExtensionTools: true as const } : {}),
        ...(typeof snapshot.exactSystemPrompt === "string" ? { exactSystemPrompt: snapshot.exactSystemPrompt } : {}),
      };

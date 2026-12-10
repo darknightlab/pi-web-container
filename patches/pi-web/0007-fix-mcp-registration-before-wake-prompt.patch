@@ -1,8 +1,8 @@
 diff --git a/lib/builtin-extensions.ts b/lib/builtin-extensions.ts
-index a73cb04..04017eb 100644
+index 0a57bb81..221a00d1 100644
 --- a/lib/builtin-extensions.ts
 +++ b/lib/builtin-extensions.ts
-@@ -415,20 +415,24 @@ function createMcpBuiltins(
+@@ -419,20 +419,24 @@ function createMcpBuiltins(
      builtin("mcp", gate(
        "mcp",
        mcp.available && mcpHost
@@ -39,7 +39,7 @@ index a73cb04..04017eb 100644
  }
  
 diff --git a/lib/mcp-host.integration.test.mjs b/lib/mcp-host.integration.test.mjs
-index 4b913be..ff4a89b 100644
+index 8c02dbec..b5d648d2 100644
 --- a/lib/mcp-host.integration.test.mjs
 +++ b/lib/mcp-host.integration.test.mjs
 @@ -6,7 +6,7 @@ import { join } from "node:path";
@@ -97,10 +97,10 @@ index 4b913be..ff4a89b 100644
    await writeMcpConfig({ fixture: fixtureServer() });
    t.after(() => rm(join(agentDir, "mcp.json"), { force: true }));
 diff --git a/lib/mcp-host.ts b/lib/mcp-host.ts
-index 2b77e47..26657fc 100644
+index b80fee8e..464ea3e9 100644
 --- a/lib/mcp-host.ts
 +++ b/lib/mcp-host.ts
-@@ -570,10 +570,11 @@ class HostInstance {
+@@ -623,10 +623,11 @@ class HostInstance {
      // Navigating the tree restores the target branch's loadout from the transcript (the SDK's
      // `_restoreToolsFromTranscript()`); tools another branch loaded must not come back into it.
      pi.on("session_tree", () => this.forgetLoadedTools());
@@ -115,7 +115,7 @@ index 2b77e47..26657fc 100644
      });
      pi.on("agent_start", () => {
        this.runActive = true;
-@@ -1173,7 +1174,7 @@ export class McpHost {
+@@ -1234,7 +1235,7 @@ export class McpHost {
      };
    }
  
