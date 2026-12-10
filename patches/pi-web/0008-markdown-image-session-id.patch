@@ -1,0 +1,184 @@
+diff --git a/components/MarkdownBody.test.mjs b/components/MarkdownBody.test.mjs
+index 9f70c8ca..efad3d82 100644
+--- a/components/MarkdownBody.test.mjs
++++ b/components/MarkdownBody.test.mjs
+@@ -533,3 +533,25 @@ test("code and math use LTR inside mixed prose, including during streaming", ()
+     assert.match(html, /<div class="markdown-math-display" dir="ltr">/);
+   }
+ });
++
++test("forwards sessionId on local markdown media URLs so files outside cwd referenced by the session can load", () => {
++  const sid = "01a0fb6f-219b-7333-89c2-a1324468e64e";
++  const withSession = renderMarkdown("![shot](/tmp/preview.png)\n\n![clip](/tmp/clip.mp4)\n\n![note](/tmp/note.wav)", {
++    cwd: "/home/me/project",
++    sessionId: sid,
++  });
++  assert.match(withSession, new RegExp(`src="/api/files/tmp/preview\\.png\\?type=read&amp;sessionId=${sid}"`));
++  assert.match(withSession, new RegExp(`src="/api/files/tmp/clip\\.mp4\\?type=read&amp;sessionId=${sid}"`));
++  assert.match(withSession, new RegExp(`src="/api/files/tmp/note\\.wav\\?type=read&amp;sessionId=${sid}"`));
++
++  const withoutSession = renderMarkdown("![shot](/tmp/preview.png)", { cwd: "/home/me/project" });
++  assert.match(withoutSession, /src="\/api\/files\/tmp\/preview\.png\?type=read"/);
++  assert.doesNotMatch(withoutSession, /sessionId=/);
++
++  const streaming = renderMarkdown("![shot](/tmp/preview.png)", {
++    cwd: "/home/me/project",
++    sessionId: sid,
++    isStreaming: true,
++  });
++  assert.doesNotMatch(streaming, /<img/);
++});
+diff --git a/components/MarkdownBody.tsx b/components/MarkdownBody.tsx
+index e9b5a912..5d854142 100644
+--- a/components/MarkdownBody.tsx
++++ b/components/MarkdownBody.tsx
+@@ -23,6 +23,7 @@ interface MarkdownBodyProps {
+   className?: string;
+   isStreaming?: boolean;
+   cwd?: string;
++  sessionId?: string;
+   onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
+   /** A document reader's own links: relative paths and `#headings` stay in the reader. */
+   onNavigateLink?: (href: string) => void;
+@@ -36,14 +37,22 @@ function MarkdownImage({
+   src,
+   alt,
+   cwd,
++  sessionId,
++  isStreaming,
+   ...props
+-}: ComponentProps<"img"> & ExtraProps & { cwd?: string }) {
++}: ComponentProps<"img"> & ExtraProps & { cwd?: string; sessionId?: string; isStreaming?: boolean }) {
+   const insideLink = useContext(MarkdownLinkContext);
+   delete props.node;
+   const href = typeof src === "string" ? src : undefined;
+   const filePath = href ? resolveLocalFileHref(href, cwd) : null;
++  // Defer fetching local session-scoped media while streaming: the entry is not
++  // persisted to the session JSONL yet (so session-reference authorization would 403)
++  // and the path itself may still be incomplete mid-stream.
++  if (isStreaming && filePath && sessionId) {
++    return null;
++  }
+   const mediaSrc = filePath
+-    ? `/api/files/${encodeFilePathForApi(filePath)}?type=read`
++    ? `/api/files/${encodeFilePathForApi(filePath)}?type=read${sessionId ? `&sessionId=${encodeURIComponent(sessionId)}` : ""}`
+     : href;
+   // `![](take.wav)` is how a model shows a sound or clip it made, and an <img>
+   // cannot play it. The file API already streams both with range requests.
+@@ -157,7 +166,7 @@ function renderFence(lang: string, code: string, isStreaming: boolean | undefine
+   return <CodeBlock code={code} lang={lang} isStreaming={isStreaming} />;
+ }
+ 
+-export const MarkdownBody = memo(function MarkdownBody({ children, className, isStreaming, cwd, onOpenFile, onNavigateLink, keepLineBreaks, keepTextLayout }: MarkdownBodyProps) {
++export const MarkdownBody = memo(function MarkdownBody({ children, className, isStreaming, cwd, sessionId, onOpenFile, onNavigateLink, keepLineBreaks, keepTextLayout }: MarkdownBodyProps) {
+   const normalizedMarkdown = useMemo(() => normalizeDisplayMath(children), [children]);
+   // A streaming reply grows by a few characters per chunk; parsing all of it
+   // each time made a long reply quadratic. Its finished blocks keep their
+@@ -239,7 +248,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
+       );
+     },
+     img(props) {
+-      return <MarkdownImage cwd={cwd} {...props} />;
++      return <MarkdownImage cwd={cwd} sessionId={sessionId} isStreaming={isStreaming} {...props} />;
+     },
+     ol({ node, start, style, ...props }) {
+       // An outside marker wider than the list's start padding is clipped by
+@@ -263,7 +272,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
+         </div>
+       );
+     },
+-  }), [cwd, isStreaming, onOpenFile, onNavigateLink]);
++  }), [cwd, isStreaming, onOpenFile, onNavigateLink, sessionId]);
+ 
+   return (
+     <div className={["markdown-body", "markdown-bidi", className].filter(Boolean).join(" ")}>
+diff --git a/components/MessageView.tsx b/components/MessageView.tsx
+index 4fe6353e..d251d120 100644
+--- a/components/MessageView.tsx
++++ b/components/MessageView.tsx
+@@ -367,7 +367,7 @@ function haveSameRelevantToolEntries<T>(
+ 
+ export const MessageView = memo(function MessageView({ message, isStreaming, toolResults, toolClocks, modelNames, cwd, onOpenFile, onOpenSubagent, entryId, searchBlock, onFork, forkEntryId, forking, onEditContent, onCancelEdit, isEditing, showTimestamp, prevTimestamp, sessionId, writtenFiles, turnDurationMs, onCompact, isCompacting, compactError }: Props) {
+   if (message.role === "user") {
+-    return <UserMessageView message={message as UserMessage} cwd={cwd} onOpenFile={onOpenFile} entryId={entryId} onFork={onFork} forkEntryId={entryId ?? forkEntryId} forking={forking} onEditContent={onEditContent} onCancelEdit={onCancelEdit} isEditing={isEditing} />;
++    return <UserMessageView message={message as UserMessage} cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile} entryId={entryId} onFork={onFork} forkEntryId={entryId ?? forkEntryId} forking={forking} onEditContent={onEditContent} onCancelEdit={onCancelEdit} isEditing={isEditing} />;
+   }
+   if (message.role === "assistant") {
+     return <AssistantMessageView message={message as AssistantMessage} isStreaming={isStreaming} toolResults={toolResults} toolClocks={toolClocks} modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSubagent={onOpenSubagent} showTimestamp={showTimestamp} prevTimestamp={prevTimestamp} sessionId={sessionId} entryId={entryId} searchBlock={searchBlock} writtenFiles={writtenFiles} turnDurationMs={turnDurationMs} onCompact={onCompact} isCompacting={isCompacting} compactError={compactError} />;
+@@ -380,7 +380,7 @@ export const MessageView = memo(function MessageView({ message, isStreaming, too
+     if ((message as CustomMessage).customType === "compaction") {
+       return <CompactionMessageView message={message as CustomMessage} />;
+     }
+-    return <CustomMessageView message={message as CustomMessage} cwd={cwd} onOpenFile={onOpenFile} />;
++    return <CustomMessageView message={message as CustomMessage} cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile} />;
+   }
+   if (message.role === "bashExecution") {
+     return <BashExecutionView message={message as BashExecutionMessage} sessionId={sessionId} />;
+@@ -413,9 +413,10 @@ export const MessageView = memo(function MessageView({ message, isStreaming, too
+     && prev.compactError === next.compactError;
+ });
+ 
+-function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryId, forking, onEditContent, onCancelEdit, isEditing }: {
++function UserMessageView({ message, cwd, sessionId, onOpenFile, entryId, onFork, forkEntryId, forking, onEditContent, onCancelEdit, isEditing }: {
+   message: UserMessage;
+   cwd?: string;
++  sessionId?: string;
+   onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
+   entryId?: string;
+   onFork?: (entryId: string, message: UserMessage) => void;
+@@ -510,13 +511,13 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forkEntryI
+                 label={t("chat.skillBlock")}
+                 title={<span style={{ ...EXPANDABLE_TITLE_STYLE, color: "var(--text)" }}>{skill.name}</span>}
+               >
+-                <MarkdownBody className="markdown-user-message" keepLineBreaks cwd={cwd} onOpenFile={onOpenFile}>{skill.content}</MarkdownBody>
++                <MarkdownBody className="markdown-user-message" keepLineBreaks cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile}>{skill.content}</MarkdownBody>
+               </ExpandableBlock>
+             )}
+             {segments.map((segment, index) => (
+               segment.kind === "reference"
+                 ? <SessionReferenceBlock key={`reference-${index}`} reference={segment} />
+-                : <SafeMarkdownBody key={`text-${index}`} className="markdown-user-message" maxHeight={USER_TEXT_MAX_HEIGHT} keepLineBreaks cwd={cwd} onOpenFile={onOpenFile}>{segment.text}</SafeMarkdownBody>
++                : <SafeMarkdownBody key={`text-${index}`} className="markdown-user-message" maxHeight={USER_TEXT_MAX_HEIGHT} keepLineBreaks cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile}>{segment.text}</SafeMarkdownBody>
+             ))}
+           </div>
+         </div>
+@@ -940,7 +941,7 @@ function AssistantMessageView({
+ 
+ function BlockView({ block, searchTarget, toolResults, toolsNotRun, isStreaming, streamingDuration, toolCallDurations, toolClocks, cwd, onOpenFile, onOpenSubagent, sessionId, entryId, blockIndex }: { block: AssistantContentBlock; searchTarget?: boolean; toolResults?: Map<string, ToolResultMessage>; toolsNotRun?: boolean; isStreaming?: boolean; streamingDuration?: number; toolCallDurations?: Map<string, number>; toolClocks?: ToolClocks; cwd?: string; onOpenFile?: (filePath: string, target?: FileLinkTarget) => void; onOpenSubagent?: (sessionId: string, label: string) => void; sessionId?: string; entryId?: string; blockIndex: number }) {
+   if (block.type === "text") {
+-    return <div data-message-text data-search-target={searchTarget || undefined}><TextBlock block={block as TextContent} isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile} /></div>;
++    return <div data-message-text data-search-target={searchTarget || undefined}><TextBlock block={block as TextContent} isStreaming={isStreaming} cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile} /></div>;
+   }
+   if (block.type === "thinking") {
+     return <ThinkingBlock block={block as ThinkingContent} duration={streamingDuration} sessionId={sessionId} entryId={entryId} blockIndex={blockIndex} />;
+@@ -954,10 +955,10 @@ function BlockView({ block, searchTarget, toolResults, toolsNotRun, isStreaming,
+   return null;
+ }
+ 
+-function TextBlock({ block, isStreaming, cwd, onOpenFile }: { block: TextContent; isStreaming?: boolean; cwd?: string; onOpenFile?: (filePath: string, target?: FileLinkTarget) => void }) {
++function TextBlock({ block, isStreaming, cwd, sessionId, onOpenFile }: { block: TextContent; isStreaming?: boolean; cwd?: string; sessionId?: string; onOpenFile?: (filePath: string, target?: FileLinkTarget) => void }) {
+   // pi's TUI hands the text to the terminal, which draws a model's escape sequences as styling;
+   // a browser would show them as raw "[38;5;5m" (#1753).
+-  return <SafeMarkdownBody isStreaming={isStreaming} cwd={cwd} onOpenFile={onOpenFile}>{stripAnsi(block.text)}</SafeMarkdownBody>;
++  return <SafeMarkdownBody isStreaming={isStreaming} cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile}>{stripAnsi(block.text)}</SafeMarkdownBody>;
+ }
+ 
+ // A model looping in its thinking can write megabytes. As one text node, every
+@@ -1983,7 +1984,7 @@ function CompactionFileList({ title, files }: { title: string; files: string[] }
+   );
+ }
+ 
+-function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessage; cwd?: string; onOpenFile?: (filePath: string, target?: FileLinkTarget) => void }) {
++function CustomMessageView({ message, cwd, sessionId, onOpenFile }: { message: CustomMessage; cwd?: string; sessionId?: string; onOpenFile?: (filePath: string, target?: FileLinkTarget) => void }) {
+   const { t } = useI18n();
+   // Expanded by default: pi's TUI always draws a displayed custom message in full.
+   const [contentExpanded, setContentExpanded] = useState(true);
+@@ -2078,7 +2079,7 @@ function CustomMessageView({ message, cwd, onOpenFile }: { message: CustomMessag
+                   })}
+                 </div>
+               )}
+-              {text ? <MarkdownBody className="markdown-custom-message" keepTextLayout cwd={cwd} onOpenFile={onOpenFile}>{text}</MarkdownBody> : <span style={{ color: "var(--text-dim)", fontSize: 12 }}>{t("i18n.noMessage")}</span>}
++              {text ? <MarkdownBody className="markdown-custom-message" keepTextLayout cwd={cwd} sessionId={sessionId} onOpenFile={onOpenFile}>{text}</MarkdownBody> : <span style={{ color: "var(--text-dim)", fontSize: 12 }}>{t("i18n.noMessage")}</span>}
+             </div>
+ 
+             {hasDetails && detailsExpanded && (
