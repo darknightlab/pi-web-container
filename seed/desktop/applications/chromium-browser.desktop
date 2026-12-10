@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Chromium
+GenericName=Web Browser
+Exec=/bin/sh -c 'exec /usr/local/libexec/pi-web-container/chromium-wrapper --user-data-dir="$HOME/.config/chromium" "$@"' sh %U
+Icon=chromium
+Terminal=false
+Categories=Network;WebBrowser;
+StartupWMClass=chromium-browser

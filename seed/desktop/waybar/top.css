@@ -1,0 +1,39 @@
+* {
+  font-family: "Noto Sans CJK SC", "DejaVu Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  border: none;
+  border-radius: 0;
+  min-height: 0;
+}
+
+window#waybar {
+  background-color: #000000;
+}
+
+#custom-activities {
+  padding: 0 12px;
+  color: #f4f4f5;
+}
+
+#custom-activities:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+#clock {
+  padding: 0 12px;
+  color: #ffffff;
+}
+
+#tray {
+  padding: 0 10px;
+}
+
+#tray > .passive {
+  -gtk-icon-effect: dim;
+}
+
+#tray > .needs-attention {
+  -gtk-icon-effect: highlight;
+}

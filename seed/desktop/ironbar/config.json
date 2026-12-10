@@ -1,0 +1,33 @@
+{
+  "position": "bottom",
+  "anchor_to_edges": false,
+  "exclusive_zone": false,
+  "margin": { "bottom": 6 },
+  "icon_theme": "Yaru-blue",
+  "center": [
+    {
+      "type": "launcher",
+      "favorites": ["chromium-browser", "org.gnome.Nautilus", "org.gnome.Console"],
+      "show_names": false,
+      "show_icons": true,
+      "icon_size": 46
+    },
+    {
+      "type": "custom",
+      "bar": [
+        {
+          "type": "button",
+          "name": "apps-btn",
+          "on_click": "!fuzzel &",
+          "widgets": [
+            {
+              "type": "image",
+              "src": "/usr/share/pi-web-container/seed/desktop/ironbar/app-grid.svg",
+              "size": 36
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+* {
+  box-shadow: none;
+  border: none;
+  outline: none;
+}
+
+window,
+#bar,
+#bar #center {
+  background: transparent;
+}
+
+#bar #center {
+  background-color: rgba(18, 20, 26, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 24px;
+  padding: 4px 8px;
+}
+
+.widget,
+.launcher,
+.custom,
+.custom box {
+  background: transparent;
+  padding: 0;
+  margin: 0;
+}
+
+.launcher .item {
+  background: transparent;
+  border-radius: 20px;
+  min-width: 56px;
+  min-height: 56px;
+  padding: 5px;
+  margin: 0 2px;
+}
+
+.launcher .item:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.launcher .item.open {
+  background-image: url("/usr/share/pi-web-container/seed/desktop/ironbar/dot.svg");
+  background-repeat: no-repeat;
+  background-position: center calc(100% - 1px);
+  background-size: 5px 5px;
+}
+
+.launcher .item.focused {
+  background-color: rgba(98, 160, 234, 0.24);
+  background-image: url("/usr/share/pi-web-container/seed/desktop/ironbar/dot.svg");
+  background-repeat: no-repeat;
+  background-position: center calc(100% - 1px);
+  background-size: 5px 5px;
+}
+
+/* Match GNOME Console's indigo-violet accent for the 3rd pinned launcher */
+.launcher .item:nth-child(3).open {
+  background-image: url("/usr/share/pi-web-container/seed/desktop/ironbar/dot-indigo.svg");
+}
+
+.launcher .item:nth-child(3).focused {
+  background-color: rgba(118, 130, 238, 0.26);
+  background-image: url("/usr/share/pi-web-container/seed/desktop/ironbar/dot-indigo.svg");
+}
+
+#apps-btn {
+  background: transparent;
+  border-radius: 20px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 5px 10px;
+  margin: 0 2px;
+}
+
+#apps-btn box,
+#apps-btn image {
+  margin: 0;
+  padding: 0;
+}
+
+#apps-btn:hover {
+  background-color: rgba(255, 255, 255, 0.14);
+}

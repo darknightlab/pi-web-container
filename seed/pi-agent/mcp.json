@@ -1,12 +1,9 @@
 {
   "mcpServers": {
-    "cua-driver": {
-      "command": "/nix/var/nix/profiles/runtime/bin/cua-driver",
-      "description": "Control the X11 desktop: take screenshots, inspect windows, and send mouse and keyboard actions.",
-      "args": ["mcp"],
-      "env": {
-        "CUA_DRIVER_PERMISSION_MODE": "standard"
-      }
+    "computer-use-linux": {
+      "command": "/nix/var/nix/profiles/runtime/bin/computer-use-linux",
+      "description": "Control the Wayland desktop: take screenshots, inspect windows and AT-SPI accessibility trees, and send keyboard or semantic UI actions.",
+      "args": ["mcp"]
     },
     "playwright": {
       "command": "sh",

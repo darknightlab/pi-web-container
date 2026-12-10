@@ -1,4 +1,15 @@
 #!/bin/sh
-# Wrapper for Playwright MCP --extension: the container runs as uid 0, so
-# Chromium requires --no-sandbox even when forwarding a URL to an existing instance.
+# Wrapper for Chromium in the container: uid 0 requires --no-sandbox, and when a
+# Wayland compositor is running we opt into native Wayland rendering unless the
+# caller already specified --ozone-platform.
+has_ozone=0
+for arg in "$@"; do
+  case "$arg" in
+    --ozone-platform|--ozone-platform=*) has_ozone=1 ;;
+  esac
+done
+
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [ "$has_ozone" -eq 0 ]; then
+  exec /nix/var/nix/profiles/runtime/bin/chromium --no-sandbox --ozone-platform=wayland "$@"
+fi
 exec /nix/var/nix/profiles/runtime/bin/chromium --no-sandbox "$@"

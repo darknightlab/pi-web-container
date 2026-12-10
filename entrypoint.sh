@@ -53,12 +53,24 @@ state=/tmp/pi-web-container
 rm -rf "$state"
 install -d -m 700 "$state" "$state/supervisor.d"
 
-# Every supervised desktop process, including Cua Driver MCP processes spawned
-# by Pi, inherits this session bus. AT-SPI is activated on demand through the
-# D-Bus service files provided by the base image.
+# Every supervised desktop process, including computer-use-linux MCP processes
+# spawned by Pi, inherits these Wayland and D-Bus session variables. AT-SPI is
+# activated on demand through the D-Bus service files provided by the base image.
 export XDG_RUNTIME_DIR="$state/runtime"
 install -d -m 700 "$XDG_RUNTIME_DIR"
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$state/session-bus.sock"
+export WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-0}
+export XDG_SESSION_TYPE=wayland
+export XDG_CURRENT_DESKTOP=wlroots
+export WLR_BACKENDS=headless
+export WLR_RENDERER=pixman
+export WLR_HEADLESS_OUTPUTS=1
+export GDK_BACKEND=wayland,x11
+export GSK_RENDERER=cairo
+export QT_QPA_PLATFORM="wayland;xcb"
+export SDL_VIDEODRIVER=wayland,x11
+export MOZ_ENABLE_WAYLAND=1
+export ELECTRON_OZONE_PLATFORM_HINT=auto
 
 parse_bool() {
   local name=$1
@@ -90,14 +102,13 @@ export PASEO_PORT=${PASEO_PORT:-6767}
 validate_port PI_WEB_PORT "$PI_WEB_PORT"
 validate_port PASEO_PORT "$PASEO_PORT"
 
-export DISPLAY=${DISPLAY:-:0}
-export XVFB_RESOLUTION=${XVFB_RESOLUTION:-1920x1080x24}
-if ! [[ $DISPLAY =~ ^:[0-9]+$ ]]; then
-  echo "[entrypoint] DISPLAY must be a local display such as :0: $DISPLAY" >&2
-  exit 2
-fi
-if ! [[ $XVFB_RESOLUTION =~ ^[1-9][0-9]*x[1-9][0-9]*x[1-9][0-9]*$ ]]; then
-  echo "[entrypoint] Invalid XVFB_RESOLUTION value: $XVFB_RESOLUTION" >&2
+# Accept DESKTOP_RESOLUTION=WxH and remain backwards-compatible with legacy
+# XVFB_RESOLUTION=WxHxD from existing .env files.
+raw_resolution=${DESKTOP_RESOLUTION:-${XVFB_RESOLUTION:-1920x1080}}
+if [[ $raw_resolution =~ ^([1-9][0-9]*x[1-9][0-9]*)(x[1-9][0-9]*)?$ ]]; then
+  export DESKTOP_RESOLUTION="${BASH_REMATCH[1]}"
+else
+  echo "[entrypoint] Invalid DESKTOP_RESOLUTION value: $raw_resolution" >&2
   exit 2
 fi
 
@@ -142,6 +153,38 @@ update_seed() {
 update_seed playwright/cli.config.json overwrite \
   /usr/share/pi-web-container/seed/playwright/cli.config.json \
   "$HOME/.playwright/cli.config.json"
+
+desktop_seed=/usr/share/pi-web-container/seed/desktop
+update_seed desktop/gtk-3.0/settings.ini update \
+  "$desktop_seed/gtk-3.0/settings.ini" \
+  "$HOME/.config/gtk-3.0/settings.ini"
+update_seed desktop/labwc/rc.xml update \
+  "$desktop_seed/labwc/rc.xml" \
+  "$HOME/.config/labwc/rc.xml"
+update_seed desktop/labwc/menu.xml update \
+  "$desktop_seed/labwc/menu.xml" \
+  "$HOME/.config/labwc/menu.xml"
+update_seed desktop/waybar/top.jsonc update \
+  "$desktop_seed/waybar/top.jsonc" \
+  "$HOME/.config/waybar/top.jsonc"
+update_seed desktop/waybar/top.css update \
+  "$desktop_seed/waybar/top.css" \
+  "$HOME/.config/waybar/top.css"
+update_seed desktop/ironbar/config.json update \
+  "$desktop_seed/ironbar/config.json" \
+  "$HOME/.config/ironbar/config.json"
+update_seed desktop/ironbar/style.css update \
+  "$desktop_seed/ironbar/style.css" \
+  "$HOME/.config/ironbar/style.css"
+update_seed desktop/applications/chromium-browser.desktop update \
+  "$desktop_seed/applications/chromium-browser.desktop" \
+  "$HOME/.local/share/applications/chromium-browser.desktop"
+update_seed desktop/fuzzel/fuzzel.ini update \
+  "$desktop_seed/fuzzel/fuzzel.ini" \
+  "$HOME/.config/fuzzel/fuzzel.ini"
+update_seed desktop/wallpaper.jpg update \
+  "$desktop_seed/wallpaper.jpg" \
+  "$HOME/.config/desktop/wallpaper.jpg"
 
 # update preserves user edits; overwrite always replaces the target.
 for file in settings.json models.json mcp.json agents/settings.json; do
@@ -217,8 +260,8 @@ if [ "$novnc_enabled" -eq 1 ]; then
 
   # VNC authentication is optional. An authenticated ingress (Cloudflare
   # Access, Tailscale, an SSH tunnel, ...) usually fronts the desktop, and Pi
-  # Web embeds noVNC behind its own login. When VNC_PASSWORD is empty x11vnc
-  # starts with -nopw.
+  # Web embeds noVNC behind its own login. When VNC_PASSWORD is empty wayvnc
+  # starts without authentication on loopback only.
   if [ -n "${VNC_PASSWORD:-}" ]; then
     if [ "${#VNC_PASSWORD}" -lt 8 ]; then
       echo "[entrypoint] VNC_PASSWORD must contain at least eight bytes when set." >&2
@@ -240,8 +283,8 @@ if [ "$novnc_enabled" -eq 1 ]; then
   unset VNC_PASSWORD
 
   cat > "$state/supervisor.d/novnc.conf" <<'EOF'
-[program:x11vnc]
-command=/usr/local/libexec/pi-web-container/service x11vnc
+[program:wayvnc]
+command=/usr/local/libexec/pi-web-container/service wayvnc
 priority=30
 autostart=true
 autorestart=true

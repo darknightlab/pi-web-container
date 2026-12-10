@@ -14,8 +14,8 @@ const content = `# Container Environment
 You are running inside the [\`pi-web-container\`](https://github.com/darknightlab/pi-web-container) development container. ${servicesDescription}
 
 - This container uses Nix for its runtime environment and development tools.
-- Graphical applications can use the container's virtual display.
-- Pi can drive the X11 desktop through the seeded Cua Driver MCP server, inspect AT-SPI trees exposed by compatible native apps, and automate web pages through Playwright MCP.
+- Graphical applications run on the container's headless Wayland desktop (\`labwc\` + \`waybar\` + \`wayvnc\`).
+- Pi can drive the Wayland desktop through the seeded \`computer-use-linux\` MCP server, inspect AT-SPI trees exposed by compatible native apps, and automate web pages through Playwright MCP.
 - The login name comes from \`CONTAINER_USER\` (default \`pi\`); that alias and \`root\` share uid 0.
 - Use \`$USER\` and \`$HOME\` to distinguish login identities. \`whoami\` resolves the configurable alias because its uid-0 passwd entry is first.
 - Persistent user data lives under \`/home\`.

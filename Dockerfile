@@ -1,15 +1,14 @@
 FROM ghcr.io/canoziia/agent-infra-container:nix
 
-# Fail during image construction if the base image does not provide the Cua
-# Driver contract consumed by the seeded MCP configuration below. Isolate the
-# check so it cannot bake a generated telemetry identity into the image.
-RUN state="$(mktemp -d)" \
- && export HOME="$state" \
-           CUA_DRIVER_RS_TELEMETRY_ENABLED=false \
-           CUA_DRIVER_RS_UPDATE_CHECK=false \
- && cua-driver --version \
- && cua-driver cursor-theme list --json >/dev/null \
- && rm -rf "$state"
+# Fail during image construction if the base image does not provide the Wayland
+# desktop stack and computer-use-linux contract consumed by this image.
+RUN computer-use-linux --help >/dev/null \
+ && labwc --version \
+ && waybar --version \
+ && ironbar --version \
+ && wayvnc --version \
+ && nautilus --version \
+ && kgx --version
 
 # Build PI Web from the official source, then apply the repository-owned
 # patches/pi-web/ directory on top so any local fixes can follow upstream cleanly.
@@ -72,6 +71,9 @@ RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
 
 ENV CONTAINER_USER=pi \
     XDG_RUNTIME_DIR=/tmp/pi-web-container/runtime \
+    WAYLAND_DISPLAY=wayland-0 \
+    XDG_SESSION_TYPE=wayland \
+    XDG_CURRENT_DESKTOP=wlroots \
     DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/pi-web-container/session-bus.sock
 
 COPY entrypoint.sh /usr/local/bin/pi-web-entrypoint

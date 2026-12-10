@@ -1,0 +1,21 @@
+{
+  "layer": "top",
+  "position": "top",
+  "height": 32,
+  "modules-left": ["custom/activities"],
+  "modules-center": ["clock"],
+  "modules-right": ["tray"],
+  "custom/activities": {
+    "format": "●  活动",
+    "tooltip": false,
+    "on-click": "fuzzel"
+  },
+  "clock": {
+    "format": "{:%m月%d日 %H:%M}",
+    "tooltip-format": "{:%Y-%m-%d %A %H:%M:%S}"
+  },
+  "tray": {
+    "icon-size": 16,
+    "spacing": 8
+  }
+}

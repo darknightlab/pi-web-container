@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core>
+    <decoration>client</decoration>
+  </core>
+  <theme>
+    <name>Labwaita</name>
+    <cornerRadius>12</cornerRadius>
+    <dropShadows>yes</dropShadows>
+    <font name="Noto Sans CJK SC" size="10" weight="bold"/>
+  </theme>
+  <windowSwitcher show="yes" preview="yes"/>
+  <keyboard>
+    <default/>
+    <keybind key="A-F4">
+      <action name="Close"/>
+    </keybind>
+    <keybind key="A-Tab">
+      <action name="NextWindow"/>
+    </keybind>
+    <keybind key="A-Space">
+      <action name="Execute" command="fuzzel"/>
+    </keybind>
+  </keyboard>
+</labwc_config>

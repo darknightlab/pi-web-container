@@ -24,41 +24,67 @@ start_dbus() {
     --address="$DBUS_SESSION_BUS_ADDRESS"
 }
 
-wait_for_x() {
-  local display_number=${DISPLAY#:}
-  local socket="/tmp/.X11-unix/X${display_number}"
+wait_for_dbus() {
+  local socket=${DBUS_SESSION_BUS_ADDRESS#unix:path=}
   until [ -S "$socket" ]; do
     sleep 0.1
   done
 }
 
-start_xvfb() {
-  local display=${DISPLAY:-:0}
-  local display_number=${display#:}
-  local lock="/tmp/.X${display_number}-lock"
-  local socket="/tmp/.X11-unix/X${display_number}"
-  local pid=
-
-  if [ -e "$lock" ]; then
-    pid=$(tr -cd '0-9' < "$lock")
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      echo "[desktop] Display $display is already in use." >&2
-      exit 1
-    fi
-  fi
-  rm -f "$lock" "$socket"
-
-  exec Xvfb "$display" \
-    -screen 0 "${XVFB_RESOLUTION:-1920x1080x24}" \
-    -nolisten tcp \
-    -noreset
+wait_for_wayland() {
+  local socket="${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY:-wayland-0}"
+  until [ -S "$socket" ]; do
+    sleep 0.1
+  done
 }
 
-start_fluxbox() {
-  wait_for_x
-  unset WAYLAND_DISPLAY
-  export XDG_SESSION_TYPE=x11
-  exec fluxbox
+configure_wayland_session() {
+  wait_for_wayland
+  # Set the headless output resolution once labwc exposes HEADLESS-1.
+  local res=${DESKTOP_RESOLUTION:-1920x1080}
+  for _ in $(seq 1 50); do
+    if wlr-randr --output HEADLESS-1 --custom-mode "$res" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  # Configure GNOME/GTK4 preferences and enable AT-SPI accessibility.
+  gsettings set org.gnome.desktop.interface toolkit-accessibility true >/dev/null 2>&1 || true
+  gsettings set org.gnome.desktop.interface icon-theme 'Yaru-blue' >/dev/null 2>&1 || true
+  gsettings set org.gnome.desktop.interface gtk-theme 'Yaru-blue' >/dev/null 2>&1 || true
+  gsettings set org.gnome.desktop.interface font-name 'Noto Sans CJK SC 10' >/dev/null 2>&1 || true
+  gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' >/dev/null 2>&1 || true
+}
+
+start_labwc() {
+  wait_for_dbus
+  local display=${WAYLAND_DISPLAY:-wayland-0}
+  rm -f "${XDG_RUNTIME_DIR}/${display}" "${XDG_RUNTIME_DIR}/${display}.lock"
+  configure_wayland_session &
+  exec labwc
+}
+
+start_swaybg() {
+  wait_for_wayland
+  local wp="$HOME/.config/desktop/wallpaper.jpg"
+  if [ -f "$wp" ]; then
+    exec swaybg -i "$wp" -m fill
+  fi
+  exec swaybg -c '#1b1f2b'
+}
+
+start_waybar_top() {
+  wait_for_wayland
+  exec waybar \
+    -c "$HOME/.config/waybar/top.jsonc" \
+    -s "$HOME/.config/waybar/top.css"
+}
+
+start_ironbar() {
+  wait_for_wayland
+  exec ironbar \
+    --config "$HOME/.config/ironbar/config.json" \
+    --theme "$HOME/.config/ironbar/style.css"
 }
 
 start_pi_web() {
@@ -98,23 +124,29 @@ pair_paseo() {
   exit 1
 }
 
-start_x11vnc() {
-  wait_for_x
-  unset WAYLAND_DISPLAY
-  export XDG_SESSION_TYPE=x11
-  # Authentication is optional: when the entrypoint wrote no password file,
-  # x11vnc runs passwordless (pair it with an authenticated ingress).
-  local auth=(-nopw)
+start_wayvnc() {
+  wait_for_wayland
+  local port=${VNC_INTERNAL_PORT:-5900}
   if [ -s "$state/vnc-password" ]; then
-    auth=(-passwdfile "$state/vnc-password")
+    local pw
+    pw=$(head -n 1 "$state/vnc-password")
+    local key="$state/wayvnc-rsa.pem"
+    if [ ! -s "$key" ]; then
+      openssl genrsa -out "$key" 2048 >/dev/null 2>&1
+      chmod 600 "$key"
+    fi
+    cat > "$state/wayvnc.conf" <<EOF
+address=127.0.0.1
+port=$port
+enable_auth=true
+username=${CONTAINER_USER:-pi}
+password=$pw
+rsa_private_key_file=$key
+EOF
+    chmod 600 "$state/wayvnc.conf"
+    exec wayvnc --render-cursor --config "$state/wayvnc.conf"
   fi
-  exec x11vnc \
-    -display "${DISPLAY:-:0}" \
-    -localhost \
-    -rfbport "${VNC_INTERNAL_PORT:-5900}" \
-    "${auth[@]}" \
-    -forever \
-    -shared
+  exec wayvnc --render-cursor 127.0.0.1 "$port"
 }
 
 start_novnc() {
@@ -125,15 +157,17 @@ start_novnc() {
 
 case ${1:-} in
   dbus) start_dbus ;;
-  fluxbox) start_fluxbox ;;
+  ironbar) start_ironbar ;;
+  labwc) start_labwc ;;
   novnc) start_novnc ;;
   paseo) start_paseo ;;
   paseo-pair) pair_paseo ;;
   pi-web) start_pi_web ;;
-  x11vnc) start_x11vnc ;;
-  xvfb) start_xvfb ;;
+  swaybg) start_swaybg ;;
+  waybar-top) start_waybar_top ;;
+  wayvnc) start_wayvnc ;;
   *)
-    echo "Usage: $0 {dbus|xvfb|fluxbox|pi-web|paseo|paseo-pair|x11vnc|novnc}" >&2
+    echo "Usage: $0 {dbus|labwc|swaybg|waybar-top|ironbar|pi-web|paseo|paseo-pair|wayvnc|novnc}" >&2
     exit 2
     ;;
 esac

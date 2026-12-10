@@ -5,8 +5,8 @@ A rootless Podman/Docker container running:
 - [PI Web](https://github.com/agegr/pi-web): browser UI for Pi sessions
 - [Paseo](https://paseo.sh): optional Web, mobile, desktop, and CLI access to coding agents
 - [Pi](https://github.com/earendil-works/pi): coding agent used by both services
-- A persistent Xvfb/Fluxbox desktop with a D-Bus/AT-SPI accessibility session
-- [Cua Driver](https://github.com/trycua/cua) and Playwright MCP for desktop/browser automation
+- A persistent headless Wayland desktop (`labwc` + `waybar` + `wayvnc`) with a D-Bus/AT-SPI accessibility session
+- [`computer-use-linux`](https://github.com/agent-sh/computer-use-linux) and Playwright MCP for desktop/browser automation
 - Optional password-protected noVNC access to the virtual desktop
 
 When enabled, Paseo shares the same Pi configuration and sessions as PI Web. The application image builds on `ghcr.io/canoziia/agent-infra-container:nix`.
@@ -63,10 +63,10 @@ podman compose exec pi-web pi config
 
 ## Virtual desktop
 
-Xvfb and Fluxbox run on `DISPLAY=:0` by default. When host networking exposes a conflicting host X11/Xwayland abstract socket, select an unused display such as `DISPLAY=:99` in `.env`. Playwright MCP uses the Nix-provided Chromium without an explicit head mode, so its headed default follows the available X display. MCP browser sessions use `--isolated`, keeping each temporary profile separate and discarding it after the session.
+A headless Wayland session (`labwc` + `waybar` + `swaybg` + `fuzzel`) runs on `WAYLAND_DISPLAY=wayland-0` inside a private `XDG_RUNTIME_DIR`, sized to `DESKTOP_RESOLUTION` (default `1920x1080`; legacy `XVFB_RESOLUTION` values are also accepted). Chromium runs natively on Wayland via `/usr/local/libexec/pi-web-container/chromium-wrapper`, and Playwright MCP connects to it via `--extension` using a persistent profile under `$HOME/.config/chromium`.
 
 noVNC is enabled by default, loopback-only and passwordless; noVNC listens on
-`127.0.0.1:6080` and x11vnc on `127.0.0.1:5900`. To turn it off set:
+`127.0.0.1:6080` and `wayvnc` on `127.0.0.1:5900`. To turn it off set:
 
 ```dotenv
 NOVNC_ENABLED=false
@@ -79,7 +79,7 @@ NOVNC_BIND_ADDR=127.0.0.1
 VNC_PASSWORD=change-me
 ```
 
-`VNC_PASSWORD` is optional. When it is empty, x11vnc starts with `-nopw`; use
+`VNC_PASSWORD` is optional. When it is empty, `wayvnc` starts without authentication on loopback only; use
 that together with an authenticated ingress (Cloudflare Access, Tailscale, an
 SSH tunnel). When it is set it must be at least eight bytes and is also handed
 to the embedded Pi Web viewer so it can autoconnect.
@@ -98,23 +98,11 @@ is host-local on port 5900; change `VNC_INTERNAL_PORT` if that port is already
 occupied. For remote standalone noVNC access, use a protected tunnel. For bridge
 networking, set `NOVNC_BIND_ADDR=0.0.0.0` and publish port 6080.
 
-## Cua Driver
+## Desktop automation (`computer-use-linux`)
 
-Pi's seeded MCP configuration (`mcp.json`) starts `cua-driver mcp` over stdio. On Linux this
-process owns its runtime directly and targets the container's X11 session through
-the configured `DISPLAY`. The runtime's shared D-Bus session allows compatible native apps
-to expose AT-SPI accessibility trees. Cua provides desktop screenshots, window
-discovery, semantic actions where supported, and mouse and keyboard actions
-alongside the browser-focused Playwright MCP server.
+Pi's seeded MCP configuration (`mcp.json`) starts `computer-use-linux mcp` over stdio. It inherits the container's Wayland (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`) and D-Bus session environment, using `grim` for screenshots, `wlr-foreign-toplevel-management` for window control, `wtype` for keyboard input, and AT-SPI for semantic accessibility trees alongside the browser-focused Playwright MCP server.
 
-The default Cua permission mode is `standard`. Existing Chromium profiles remain
-an explicit authorization boundary; use a reviewed bounded capability manifest
-for unattended access to sensitive resources. Do not switch to `unrestricted`
-unless the container is disposable or fully trusted and the full effect of every
-allowed action is acceptable.
-
-The base image installs Cua Driver but does not start it. Pi owns the MCP process,
-while this runtime image owns Xvfb/Fluxbox and service supervision.
+The base image installs `computer-use-linux` but does not start it. Pi owns the MCP process, while this runtime image owns `labwc`, `waybar`, `wayvnc`, and service supervision.
 
 ## Paseo
 
@@ -159,14 +147,13 @@ Common options:
 | `PI_WEB_PORT`          | PI Web listen port; defaults to `30141`                                                                      |
 | `PASEO_PORT`           | Paseo listen port; defaults to `6767`                                                                        |
 | `PASEO_ENABLED`        | Enable the Paseo server and first-run pairing; defaults to `true`                                            |
-| `DISPLAY`              | Virtual X display; defaults to `:0`; use an unused value such as `:99` if host networking causes a collision |
-| `XVFB_RESOLUTION`      | Virtual desktop resolution and depth; defaults to `1920x1080x24`                                             |
-| `NOVNC_ENABLED`        | Enable x11vnc and noVNC; defaults to `true`                                                                  |
+| `DESKTOP_RESOLUTION`   | Headless Wayland output resolution (`WxH`); defaults to `1920x1080` (legacy `XVFB_RESOLUTION` also accepted) |
+| `NOVNC_ENABLED`        | Enable `wayvnc` and noVNC; defaults to `true`                                                                |
 | `NOVNC_BIND_ADDR`      | noVNC listen address; defaults to `127.0.0.1`                                                                |
 | `NOVNC_PORT`           | noVNC listen port and bridge-mode container port; defaults to `6080`                                         |
 | `NOVNC_PUBLISH_ADDR`   | Bridge-mode host publish address for noVNC                                                                   |
 | `VNC_INTERNAL_PORT`    | Loopback-only raw VNC port; defaults to `5900` and is never published by Compose                             |
-| `VNC_PASSWORD`         | Optional; at least eight bytes when set. Empty starts x11vnc with `-nopw` (front it with an authenticated ingress) |
+| `VNC_PASSWORD`         | Optional; at least eight bytes when set. Empty starts `wayvnc` without auth on loopback only                 |
 | `PI_WEB_PASSWORD`      | PI Web Basic Auth password; username is `pi`                                                                 |
 | `PI_WEB_ALLOWED_HOSTS` | Additional PI Web hostnames                                                                                  |
 | `PASEO_PASSWORD`       | Paseo direct-connection password                                                                             |
