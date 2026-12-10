@@ -48,12 +48,14 @@ configure_wayland_session() {
     fi
     sleep 0.1
   done
-  # Configure GNOME/GTK4 preferences and enable AT-SPI accessibility.
+  # Configure GNOME/GTK4 preferences and enable AT-SPI accessibility (both GSettings
+  # and org.a11y.Status.IsEnabled on D-Bus so apps launched afterward expose AT-SPI trees).
   gsettings set org.gnome.desktop.interface toolkit-accessibility true >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.interface icon-theme 'Yaru-blue' >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.interface gtk-theme 'Yaru-blue' >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.interface font-name 'Noto Sans CJK SC 10' >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' >/dev/null 2>&1 || true
+  computer-use-linux setup >/dev/null 2>&1 || true
 }
 
 start_labwc() {
