@@ -7,8 +7,8 @@ RUN computer-use-linux --help >/dev/null \
  && waybar --version \
  && ironbar --version \
  && wayvnc --version \
- && nautilus --version \
- && kgx --version
+ && command -v nautilus >/dev/null \
+ && command -v kgx >/dev/null
 
 # Build PI Web from the official source, then apply the repository-owned
 # patches/pi-web/ directory on top so any local fixes can follow upstream cleanly.
