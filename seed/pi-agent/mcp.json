@@ -18,6 +18,7 @@
       "env": {
         "CHROMIUM_USER_DATA_DIR": "${HOME}/.config/chromium",
         "PLAYWRIGHT_MCP_EXTENSION_TOKEN": "${PLAYWRIGHT_MCP_EXTENSION_TOKEN}",
+        "PLAYWRIGHT_MCP_CLOSE_TABS_ON_DISCONNECT": "1",
         "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD": "1"
       }
     }
