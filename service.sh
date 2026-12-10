@@ -55,6 +55,11 @@ configure_wayland_session() {
   gsettings set org.gnome.desktop.interface gtk-theme 'Yaru-blue' >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.interface font-name 'Noto Sans CJK SC 10' >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.wm.preferences button-layout 'appmenu:minimize,maximize,close' >/dev/null 2>&1 || true
+  gdbus call --session \
+    --dest org.a11y.Bus \
+    --object-path /org/a11y/bus \
+    --method org.freedesktop.DBus.Properties.Set \
+    org.a11y.Status IsEnabled '<true>' >/dev/null 2>&1 || true
   computer-use-linux setup >/dev/null 2>&1 || true
 }
 
