@@ -161,6 +161,13 @@ desktop_seed=/usr/share/pi-web-container/seed/desktop
 update_seed desktop/gtk-3.0/settings.ini update \
   "$desktop_seed/gtk-3.0/settings.ini" \
   "$HOME/.config/gtk-3.0/settings.ini"
+# GTK 4 reads its own settings.ini. Without a dconf backend the gsettings
+# icon-theme set in service.sh never reaches GTK 4 apps, which then fall back
+# to Adwaita, so this file is what actually applies the Yaru theme to Nautilus,
+# GNOME Console and Ironbar.
+update_seed desktop/gtk-4.0/settings.ini update \
+  "$desktop_seed/gtk-4.0/settings.ini" \
+  "$HOME/.config/gtk-4.0/settings.ini"
 update_seed desktop/labwc/rc.xml update \
   "$desktop_seed/labwc/rc.xml" \
   "$HOME/.config/labwc/rc.xml"

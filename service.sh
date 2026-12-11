@@ -51,6 +51,10 @@ configure_wayland_session() {
   # Configure GNOME/GTK4 preferences and enable AT-SPI accessibility (both GSettings
   # and org.a11y.Status.IsEnabled on D-Bus so apps launched afterward expose AT-SPI trees).
   gsettings set org.gnome.desktop.interface toolkit-accessibility true >/dev/null 2>&1 || true
+  # No dconf backend is installed, so gsettings lands in GLib's keyfile backend and
+  # GTK 4 never reads it. The seeded ~/.config/gtk-4.0/settings.ini is what actually
+  # applies the theme to GTK 4 apps; these lines still cover GTK 3 and tools that
+  # read gsettings directly.
   gsettings set org.gnome.desktop.interface icon-theme 'Yaru-blue' >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.interface gtk-theme 'Yaru-blue' >/dev/null 2>&1 || true
   gsettings set org.gnome.desktop.interface font-name 'Noto Sans CJK SC 10' >/dev/null 2>&1 || true
@@ -154,9 +158,9 @@ password=$pw
 rsa_private_key_file=$key
 EOF
     chmod 600 "$state/wayvnc.conf"
-    exec wayvnc --render-cursor --config "$state/wayvnc.conf"
+    exec wayvnc --config "$state/wayvnc.conf"
   fi
-  exec wayvnc --render-cursor 127.0.0.1 "$port"
+  exec wayvnc 127.0.0.1 "$port"
 }
 
 start_novnc() {
