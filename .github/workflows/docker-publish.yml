@@ -115,12 +115,12 @@ jobs:
                   # Rekor intermittently refuses new log entries from hosted runners
                   # ("giving up after 4 attempt(s)"), which fails the run after the
                   # image is already published. Retry the whole signature first.
-                  for attempt in 1 2 3 4; do
+                  for attempt in 1 2 3 4 5 6; do
                     if echo "$TAGS" | xargs -I {} cosign sign --yes {}@"$DIGEST"; then
                       exit 0
                     fi
-                    echo "::warning::cosign sign failed (attempt $attempt), retrying in 20s"
-                    sleep 20
+                    echo "::warning::cosign sign failed (attempt $attempt), retrying in 45s"
+                    sleep 45
                   done
                   echo "::error::cosign sign kept failing; check https://status.sigstore.dev"
                   exit 1
