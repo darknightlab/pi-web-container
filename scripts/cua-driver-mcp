@@ -25,6 +25,7 @@ if [ -z "$driver" ]; then
 fi
 
 export CUA_DRIVER_RS_ENABLE_WAYLAND=1
+export CUA_DRIVER_RS_TELEMETRY_ENABLED=0
 
 if [ -z "${SWAYSOCK:-}" ]; then
   for candidate in "$runtime"/sway-ipc.*.sock; do
