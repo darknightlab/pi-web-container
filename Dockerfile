@@ -2,9 +2,11 @@ FROM ghcr.io/canoziia/agent-infra-container:nix
 
 # Fail during image construction if the base image does not provide the Wayland
 # desktop stack and cua-driver contract consumed by this image.
+# sway's wrapper falls back to dbus-run-session without a session bus, which
+# exits 127 during the build, so only check that the binaries exist.
 RUN cua-driver --version >/dev/null \
- && sway --version >/dev/null \
- && swaymsg --version >/dev/null \
+ && command -v sway >/dev/null \
+ && command -v swaymsg >/dev/null \
  && waybar --version \
  && ironbar --version \
  && wayvnc --version \
