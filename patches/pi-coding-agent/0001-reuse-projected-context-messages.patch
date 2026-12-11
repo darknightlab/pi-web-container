@@ -1,13 +1,13 @@
 Reuse projected context messages per immutable session entry/context edit.
 
-Applies to published @earendil-works/pi-coding-agent 1.9.0, module and CLI bundle.
+Applies to published @earendil-works/pi-coding-agent 1.9.1, module and CLI bundle.
 Upstream still recreates custom, summary, normalized and edited messages on each
 projection, invalidating idle cache warming at boundary refreshes.
 Return fresh arrays while retaining message identity and context_edit semantics.
 Upstream: https://github.com/earendil-works/pi/issues/10956
 
---- a/dist/bundle/chunks/chunk-URSWQ4PP.js
-+++ b/dist/bundle/chunks/chunk-URSWQ4PP.js
+--- a/dist/bundle/chunks/chunk-6RC3ZVZ7.js
++++ b/dist/bundle/chunks/chunk-6RC3ZVZ7.js
 @@ -522,7 +522,7 @@
  Command exited with code ${msg.exitCode}`),msg.truncated&&(text+=`
  
