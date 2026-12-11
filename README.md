@@ -84,6 +84,23 @@ that together with an authenticated ingress (Cloudflare Access, Tailscale, an
 SSH tunnel). When it is set it must be at least eight bytes and is also handed
 to the embedded Pi Web viewer so it can autoconnect.
 
+### Desktop language
+
+The desktop is English by default. The image ships glibc locale data for
+`en_US.UTF-8` and `zh_CN.UTF-8` and defaults to `LANG=C.UTF-8`, so a Chinese
+desktop is one line of `.env`:
+
+```dotenv
+CONTAINER_LANG=zh_CN.UTF-8
+```
+
+That reaches GTK 3, GTK 4 (Nautilus, GNOME Console, Ironbar), Waybar and CLI
+tools, because `compose.yml` passes it as `LANG` and the image points
+`LOCALE_ARCHIVE` at its locale archive. `LANG=en_US.UTF-8` plus
+`LANGUAGE=zh_CN:zh` translates the UI while keeping English number and date
+formatting; `C.UTF-8` cannot be combined with `LANGUAGE`, because glibc's
+gettext ignores `LANGUAGE` in the C locale.
+
 With `NOVNC_ENABLED=true`, PI Web also proxies noVNC under its own origin at
 `/vnc/` and adds a **virtual desktop** button next to the terminal button in the
 file explorer header, which opens noVNC in the right-hand panel. This works in
