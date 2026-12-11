@@ -75,6 +75,8 @@ window,
 #apps-btn {
   background: transparent;
   border-radius: 20px;
+  /* 46px glyph + 10px padding a side keeps the glyph centred and gives the
+     same 66px box (and hover shadow) a .launcher .item gets. */
   min-width: 0;
   min-height: 56px;
   padding: 5px 10px;
