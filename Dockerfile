@@ -1,9 +1,10 @@
 FROM ghcr.io/canoziia/agent-infra-container:nix
 
 # Fail during image construction if the base image does not provide the Wayland
-# desktop stack and computer-use-linux contract consumed by this image.
-RUN computer-use-linux --help >/dev/null \
- && labwc --version \
+# desktop stack and cua-driver contract consumed by this image.
+RUN cua-driver --version >/dev/null \
+ && sway --version >/dev/null \
+ && swaymsg --version >/dev/null \
  && waybar --version \
  && ironbar --version \
  && wayvnc --version \
@@ -80,6 +81,7 @@ COPY entrypoint.sh /usr/local/bin/pi-web-entrypoint
 COPY service.sh /usr/local/libexec/pi-web-container/service
 COPY scripts/chromium-wrapper /usr/local/libexec/pi-web-container/chromium-wrapper
 COPY scripts/dock-autohide.mjs /usr/local/libexec/pi-web-container/dock-autohide.mjs
+COPY scripts/cua-driver-mcp /usr/local/libexec/pi-web-container/cua-driver-mcp
 COPY scripts/sync-playwright-token.mjs /usr/local/libexec/pi-web-container/sync-playwright-token.mjs
 COPY supervisord.conf /etc/supervisord.conf
 COPY seed/ /usr/share/pi-web-container/seed/
@@ -87,6 +89,7 @@ RUN chmod 755 /usr/local/bin/pi-web-entrypoint \
               /usr/local/libexec/pi-web-container/service \
               /usr/local/libexec/pi-web-container/chromium-wrapper \
               /usr/local/libexec/pi-web-container/dock-autohide.mjs \
+              /usr/local/libexec/pi-web-container/cua-driver-mcp \
               /usr/local/libexec/pi-web-container/sync-playwright-token.mjs \
  && mkdir -p /etc/chromium/policies/managed \
  && printf '%s\n' \

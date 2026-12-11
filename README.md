@@ -5,8 +5,8 @@ A rootless Podman/Docker container running:
 - [PI Web](https://github.com/agegr/pi-web): browser UI for Pi sessions
 - [Paseo](https://paseo.sh): optional Web, mobile, desktop, and CLI access to coding agents
 - [Pi](https://github.com/earendil-works/pi): coding agent used by both services
-- A persistent headless Wayland desktop (`labwc` + `waybar` + `wayvnc`) with a D-Bus/AT-SPI accessibility session
-- [`computer-use-linux`](https://github.com/agent-sh/computer-use-linux) and Playwright MCP for desktop/browser automation
+- A persistent headless Wayland desktop (`sway` + `waybar` + `wayvnc`) with a D-Bus/AT-SPI accessibility session
+- [`cua-driver`](https://github.com/trycua/cua) and Playwright MCP for desktop/browser automation
 - Optional password-protected noVNC access to the virtual desktop
 
 When enabled, Paseo shares the same Pi configuration and sessions as PI Web. The application image builds on `ghcr.io/canoziia/agent-infra-container:nix`.
@@ -63,7 +63,7 @@ podman compose exec pi-web pi config
 
 ## Virtual desktop
 
-A headless Wayland session (`labwc` + `waybar` + `swaybg` + `fuzzel`) runs on `WAYLAND_DISPLAY=wayland-0` inside a private `XDG_RUNTIME_DIR`, sized to `DESKTOP_RESOLUTION` (default `1920x1080`; legacy `XVFB_RESOLUTION` values are also accepted). Chromium runs natively on Wayland via `/usr/local/libexec/pi-web-container/chromium-wrapper`, and Playwright MCP connects to it via `--extension` using a persistent profile under `$HOME/.config/chromium`.
+A headless Wayland session (`sway` + `waybar` + `swaybg` + `fuzzel`) runs on `WAYLAND_DISPLAY=wayland-0` inside a private `XDG_RUNTIME_DIR`, sized to `DESKTOP_RESOLUTION` (default `1920x1080`; legacy `XVFB_RESOLUTION` values are also accepted). Chromium runs natively on Wayland via `/usr/local/libexec/pi-web-container/chromium-wrapper`, and Playwright MCP connects to it via `--extension` using a persistent profile under `$HOME/.config/chromium`.
 
 noVNC is enabled by default, loopback-only and passwordless; noVNC listens on
 `127.0.0.1:6080` and `wayvnc` on `127.0.0.1:5900`. To turn it off set:
@@ -115,11 +115,35 @@ is host-local on port 5900; change `VNC_INTERNAL_PORT` if that port is already
 occupied. For remote standalone noVNC access, use a protected tunnel. For bridge
 networking, set `NOVNC_BIND_ADDR=0.0.0.0` and publish port 6080.
 
-## Desktop automation (`computer-use-linux`)
+## Desktop automation (`cua-driver`)
 
-Pi's seeded MCP configuration (`mcp.json`) starts `computer-use-linux mcp` over stdio. It inherits the container's Wayland (`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`) and D-Bus session environment, using `grim` for screenshots, `wlr-foreign-toplevel-management` for window control, `wtype` for keyboard input, and AT-SPI for semantic accessibility trees alongside the browser-focused Playwright MCP server.
+Pi's seeded MCP configuration (`mcp.json`) starts
+`/usr/local/libexec/pi-web-container/cua-driver-mcp` over stdio, a thin wrapper
+around `cua-driver mcp`. The wrapper exports
+`CUA_DRIVER_RS_ENABLE_WAYLAND=1` and resolves `SWAYSOCK` from
+`XDG_RUNTIME_DIR`, because sway names its IPC socket after its pid.
 
-The base image installs `computer-use-linux` but does not start it. Pi owns the MCP process, while this runtime image owns `labwc`, `waybar`, `wayvnc`, and service supervision.
+That IPC socket is what makes pixel and keyboard input work at all: on Wayland
+a driver has no protocol to prove which window is focused, so `cua-driver`
+verifies and activates the exact target through `swaymsg` first and refuses to
+send anything when it cannot. It inherits the container's Wayland
+(`WAYLAND_DISPLAY`, `XDG_RUNTIME_DIR`) and D-Bus session environment, and AT-SPI
+covers semantic element actions beside the browser-focused Playwright MCP
+server.
+
+The base image installs `cua-driver` but does not start it. Pi owns the MCP
+process, while this runtime image owns `sway`, `waybar`, `wayvnc`, and service
+supervision.
+
+### Why sway and not labwc
+
+`labwc` exposes no control IPC at all, so on that compositor `cua-driver` can
+only observe windows and drive accessibility elements; every pixel click and
+keystroke is refused with `foreground_unavailable`. Sway provides `swaymsg`,
+which is the minimum a Wayland compositor has to offer for verified input. The
+cost is that sway tiles, so `seed/desktop/sway/config` floats every window and
+the dock hides itself from window geometry rather than from a "maximized" state
+that sway does not have.
 
 ## Paseo
 

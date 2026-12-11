@@ -1,9 +1,9 @@
 {
   "mcpServers": {
-    "computer-use-linux": {
-      "command": "/nix/var/nix/profiles/runtime/bin/computer-use-linux",
-      "description": "Control the Wayland desktop: take screenshots, inspect windows and AT-SPI accessibility trees, and send keyboard or semantic UI actions.",
-      "args": ["mcp"]
+    "cua-driver": {
+      "command": "/usr/local/libexec/pi-web-container/cua-driver-mcp",
+      "description": "Drive the Wayland desktop with cua-driver: screenshots, window list, AT-SPI element actions, and pixel or keyboard input (verified against the compositor IPC).",
+      "args": []
     },
     "playwright": {
       "command": "sh",

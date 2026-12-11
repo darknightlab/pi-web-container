@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Run cua-driver's MCP server against this session's compositor.
+#
+# Wayland support in cua-driver is opt-in and needs the compositor's control
+# IPC: it verifies (and activates) the exact window it drives there before
+# sending pointer or keyboard input, and refuses to send anything when it cannot
+# confirm the target. sway publishes that socket as sway-ipc.<uid>.<pid>.sock in
+# XDG_RUNTIME_DIR; the supervisord environment does not know the name ahead of
+# time, so resolve it here.
+set -euo pipefail
+
+runtime=${XDG_RUNTIME_DIR:-/tmp/pi-web-container/runtime}
+
+driver=${CUA_DRIVER_BIN:-}
+if [ -z "$driver" ]; then
+  if [ -x /nix/var/nix/profiles/runtime/bin/cua-driver ]; then
+    driver=/nix/var/nix/profiles/runtime/bin/cua-driver
+  else
+    driver=$(command -v cua-driver || true)
+  fi
+fi
+if [ -z "$driver" ]; then
+  printf 'cua-driver-mcp: cua-driver is not installed\n' >&2
+  exit 127
+fi
+
+export CUA_DRIVER_RS_ENABLE_WAYLAND=1
+
+if [ -z "${SWAYSOCK:-}" ]; then
+  for candidate in "$runtime"/sway-ipc.*.sock; do
+    if [ -S "$candidate" ]; then
+      export SWAYSOCK=$candidate
+      break
+    fi
+  done
+fi
+
+exec "$driver" mcp "$@"

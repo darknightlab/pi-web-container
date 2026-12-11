@@ -4,13 +4,17 @@
 // hides it when any non-minimized window is maximized/fullscreen, and lets
 // bottom-edge hover (SIGUSR1 enter / SIGUSR2 leave) temporarily reveal it.
 
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
 const BAR_NAME = process.argv[2] || "dock";
 const PID_FILE = "/tmp/pi-web-container/dock-autohide.pid";
+// Height of the strip at the bottom of the output that the dock occupies. A
+// focused window whose bottom edge reaches it hides the dock.
+const DOCK_ZONE = Number(process.env.DOCK_ZONE || 96);
+const SWAY_POLL_MS = 400;
 const STATE_MAXIMIZED = 0;
 const STATE_MINIMIZED = 1;
 const STATE_FULLSCREEN = 3;
@@ -62,7 +66,66 @@ let hovering = false;
 let hideTimer = null;
 const toplevels = new Map();
 
+// --- sway backend -----------------------------------------------------------
+// sway exposes no "maximized" state for floating windows, and it sends no event
+// when one is resized, so poll its IPC socket and compare the focused window's
+// bottom edge with the dock strip. Only the focused window counts, the way
+// GNOME's dash behaves.
+function swaySocketPath() {
+  if (process.env.SWAYSOCK) return process.env.SWAYSOCK;
+  try {
+    for (const entry of fs.readdirSync(runtimeDir)) {
+      if (entry.startsWith("sway-ipc.") && entry.endsWith(".sock")) return path.join(runtimeDir, entry);
+    }
+  } catch {}
+  return null;
+}
+
+const swaySock = swaySocketPath();
+let swayCovers = false;
+
+function readSwayTree() {
+  try {
+    const out = execFileSync("swaymsg", ["-t", "get_tree"], {
+      env: { ...process.env, SWAYSOCK: swaySock },
+      encoding: "utf8",
+    });
+    return JSON.parse(out);
+  } catch {
+    return null;
+  }
+}
+
+function recomputeSwayCoverage() {
+  const tree = readSwayTree();
+  if (!tree) return false;
+  const output = (tree.nodes || []).find((n) => n.type === "output" && n.name !== "__i3");
+  if (!output) return false;
+  const height = output.rect.height;
+  let focused = null;
+  (function walk(node) {
+    if (node.app_id && node.focused) focused = node;
+    (node.nodes || []).concat(node.floating_nodes || []).forEach(walk);
+  })(output);
+  if (!focused) return false;
+  const rect = focused.rect || {};
+  return (rect.y || 0) + (rect.height || 0) >= height - DOCK_ZONE;
+}
+
+function startSwayBackend() {
+  console.log(`[dock-autohide] sway backend (${swaySock})`);
+  setInterval(() => {
+    const covers = recomputeSwayCoverage();
+    if (covers === swayCovers) return;
+    swayCovers = covers;
+    syncDockVisibility();
+  }, SWAY_POLL_MS);
+  swayCovers = recomputeSwayCoverage();
+  syncDockVisibility(true);
+}
+
 function hasMaximizedWindow() {
+  if (swaySock) return swayCovers;
   for (const tl of toplevels.values()) {
     const minimized = tl.states.has(STATE_MINIMIZED);
     const maximizedOrFull = tl.states.has(STATE_MAXIMIZED) || tl.states.has(STATE_FULLSCREEN);
@@ -181,4 +244,8 @@ function connect() {
   });
 }
 
-connect();
+if (swaySock) {
+  startSwayBackend();
+} else {
+  connect();
+}

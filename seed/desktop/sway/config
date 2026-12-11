@@ -1,0 +1,37 @@
+# Sway as a stacking compositor.
+#
+# Every window floats: sway is a tiling compositor, so the desktop this image
+# wants (free-moving windows, a floating dock, no tiled layout) needs the rules
+# below. Sway is used instead of labwc because it also ships the swaymsg IPC,
+# which is what a Wayland automation driver needs to verify and activate an
+# exact window before sending pointer or keyboard input.
+
+set $mod Mod4
+
+# All windows float, with no server-side decorations (GTK 4 and Chromium draw
+# their own rounded corners, so nothing is lost visually).
+default_border none
+default_floating_border none
+for_window [app_id=".*"] floating enable
+for_window [class=".*"] floating enable
+
+# New windows land centred, at a comfortable desktop-app size.
+for_window [app_id=".*"] resize set 1100 700, move position center
+for_window [class=".*"] resize set 1100 700, move position center
+
+# Headless output. The size is also applied from service.sh once sway is up, so
+# DESKTOP_RESOLUTION keeps working.
+output HEADLESS-1 resolution 1920x1080 position 0 0
+
+# A minimal keymap: the image is driven by agents and by the dock, not by a
+# keyboard-centric tiling workflow.
+bindsym $mod+Return exec chromium-browser
+bindsym $mod+d exec fuzzel
+bindsym $mod+Shift+q kill
+bindsym $mod+Shift+e exec swaymsg exit
+bindsym XF86AudioRaiseVolume exec true
+bindsym XF86AudioLowerVolume exec true
+
+# Keep focus on click, the way a stacking desktop behaves.
+focus_follows_mouse no
+mouse_warping none

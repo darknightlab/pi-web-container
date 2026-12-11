@@ -40,9 +40,19 @@ wait_for_wayland() {
 
 configure_wayland_session() {
   wait_for_wayland
-  # Set the headless output resolution once labwc exposes HEADLESS-1.
+  # Set the headless output resolution once the compositor exposes HEADLESS-1.
+  # sway takes it over IPC; wlr-randr stays as the path for other wlroots
+  # compositors.
   local res=${DESKTOP_RESOLUTION:-1920x1080}
+  local sock
   for _ in $(seq 1 50); do
+    sock=""
+    for candidate in "$XDG_RUNTIME_DIR"/sway-ipc.*.sock; do
+      [ -S "$candidate" ] && { sock=$candidate; break; }
+    done
+    if [ -n "$sock" ] && SWAYSOCK="$sock" swaymsg output HEADLESS-1 resolution "$res" >/dev/null 2>&1; then
+      break
+    fi
     if wlr-randr --output HEADLESS-1 --custom-mode "$res" >/dev/null 2>&1; then
       break
     fi
@@ -64,15 +74,42 @@ configure_wayland_session() {
     --object-path /org/a11y/bus \
     --method org.freedesktop.DBus.Properties.Set \
     org.a11y.Status IsEnabled '<true>' >/dev/null 2>&1 || true
-  computer-use-linux setup >/dev/null 2>&1 || true
 }
 
-start_labwc() {
+start_sway() {
   wait_for_dbus
   local display=${WAYLAND_DISPLAY:-wayland-0}
   rm -f "${XDG_RUNTIME_DIR}/${display}" "${XDG_RUNTIME_DIR}/${display}.lock"
+
+  export WLR_BACKENDS=headless
+  export WLR_RENDERER=pixman
+  export WLR_HEADLESS_OUTPUTS=1
+  export WLR_LIBINPUT_NO_DEVICES=1
+
+  sway -c "$HOME/.config/sway/config" --unsupported-gpu &
+  local sway_pid=$!
+  trap 'kill "$sway_pid" 2>/dev/null' TERM INT
+
+  # sway names its own socket (wayland-1 here), while every other service is
+  # started with WAYLAND_DISPLAY=wayland-0, so publish sway's socket under that
+  # name before the other programs start.
+  local sock="" candidate
+  for _ in $(seq 1 100); do
+    for candidate in "$XDG_RUNTIME_DIR"/wayland-[0-9]*; do
+      [ -S "$candidate" ] || continue
+      [ "$(basename "$candidate")" = "$display" ] && continue
+      sock=$(basename "$candidate")
+      break
+    done
+    if [ -n "$sock" ]; then
+      ln -sfn "$sock" "${XDG_RUNTIME_DIR}/${display}"
+      break
+    fi
+    sleep 0.1
+  done
+
   configure_wayland_session &
-  exec labwc
+  wait "$sway_pid"
 }
 
 start_swaybg() {
@@ -172,7 +209,7 @@ start_novnc() {
 case ${1:-} in
   dbus) start_dbus ;;
   ironbar) start_ironbar ;;
-  labwc) start_labwc ;;
+  sway) start_sway ;;
   novnc) start_novnc ;;
   paseo) start_paseo ;;
   paseo-pair) pair_paseo ;;
@@ -181,7 +218,7 @@ case ${1:-} in
   waybar-top) start_waybar_top ;;
   wayvnc) start_wayvnc ;;
   *)
-    echo "Usage: $0 {dbus|labwc|swaybg|waybar-top|ironbar|pi-web|paseo|paseo-pair|wayvnc|novnc}" >&2
+    echo "Usage: $0 {dbus|sway|swaybg|waybar-top|ironbar|pi-web|paseo|paseo-pair|wayvnc|novnc}" >&2
     exit 2
     ;;
 esac

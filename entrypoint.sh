@@ -53,7 +53,7 @@ state=/tmp/pi-web-container
 rm -rf "$state"
 install -d -m 700 "$state" "$state/supervisor.d"
 
-# Every supervised desktop process, including computer-use-linux MCP processes
+# Every supervised desktop process, including the cua-driver MCP process
 # spawned by Pi, inherits these Wayland and D-Bus session variables. AT-SPI is
 # activated on demand through the D-Bus service files provided by the base image.
 export XDG_RUNTIME_DIR="$state/runtime"
@@ -168,12 +168,9 @@ update_seed desktop/gtk-3.0/settings.ini update \
 update_seed desktop/gtk-4.0/settings.ini update \
   "$desktop_seed/gtk-4.0/settings.ini" \
   "$HOME/.config/gtk-4.0/settings.ini"
-update_seed desktop/labwc/rc.xml update \
-  "$desktop_seed/labwc/rc.xml" \
-  "$HOME/.config/labwc/rc.xml"
-update_seed desktop/labwc/menu.xml update \
-  "$desktop_seed/labwc/menu.xml" \
-  "$HOME/.config/labwc/menu.xml"
+update_seed desktop/sway/config update \
+  "$desktop_seed/sway/config" \
+  "$HOME/.config/sway/config"
 update_seed desktop/waybar/top.jsonc update \
   "$desktop_seed/waybar/top.jsonc" \
   "$HOME/.config/waybar/top.jsonc"
