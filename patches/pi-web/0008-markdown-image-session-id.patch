@@ -2,9 +2,9 @@ diff --git a/components/MarkdownBody.test.mjs b/components/MarkdownBody.test.mjs
 index 9f70c8c..efad3d8 100644
 --- a/components/MarkdownBody.test.mjs
 +++ b/components/MarkdownBody.test.mjs
-@@ -533,3 +533,25 @@ test("code and math use LTR inside mixed prose, including during streaming", ()
-     assert.match(html, /<div class="markdown-math-display" dir="ltr">/);
-   }
+@@ -541,3 +541,25 @@ test("renders bracket display math inside a blockquote", () => {
+   assert.match(html, /class="katex-display"/);
+   assert.doesNotMatch(html, /katex-error/);
  });
 +
 +test("forwards sessionId on local markdown media URLs so files outside cwd referenced by the session can load", () => {

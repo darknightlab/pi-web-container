@@ -16,7 +16,7 @@ RUN cua-driver --version >/dev/null \
 # Build PI Web from the official source, then apply the repository-owned
 # patches/pi-web/ directory on top so any local fixes can follow upstream cleanly.
 ARG PI_WEB_REPOSITORY=https://github.com/agegr/pi-web.git
-ARG PI_WEB_REF=main
+ARG PI_WEB_REF=1381231abe43cf14f211e63dfa64e2156bbbc594
 # noVNC endpoint the Pi Web VNC panel proxies under its own origin. Keep the
 # port in sync with NOVNC_PORT (the entrypoint default is 6080) or override
 # this build arg.
